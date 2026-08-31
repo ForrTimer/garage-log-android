@@ -27,7 +27,7 @@ import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.ui.components.DateField
 import com.garagelog.app.ui.components.LabeledTextField
 import com.garagelog.app.ui.components.VehicleDropdown
-import com.garagelog.app.ui.theme.Danger
+import com.garagelog.app.ui.theme.garageColors
 import java.util.UUID
 
 private data class ScheduleFormState(
@@ -77,7 +77,7 @@ fun ScheduleFormSheet(
             Row(modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 24.dp)) {
                 if (schedule != null) {
                     OutlinedButton(onClick = { onDelete(schedule.id) }, modifier = Modifier.weight(1f)) {
-                        Text("Delete", color = Danger)
+                        Text("Delete", color = garageColors.alarmText)
                     }
                     Spacer(Modifier.width(10.dp))
                 }
