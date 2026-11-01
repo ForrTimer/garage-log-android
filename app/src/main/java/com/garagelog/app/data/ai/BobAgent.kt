@@ -82,7 +82,9 @@ class BobAgent(
             } catch (e: ClaudeException) {
                 // A session paused at its cap (the app died before forgetting it) or otherwise
                 // refusing new messages: start the thread fresh rather than failing the question.
-                if (e.status != 400) throw e
+                // Not when the account is out of credit, though: a new session would fail the
+                // same way, and the thread would lose its history for nothing.
+                if (e.status != 400 || e.kind == ClaudeErrorKind.Billing) throw e
                 forget(threadKey)
             }
         }
@@ -325,8 +327,10 @@ class BobAgent(
                 )
             }
             "session.error" -> {
-                val message = event.obj("error")?.string("message") ?: "Something went wrong."
-                state.failure = ClaudeException(ClaudeErrorKind.Other, message)
+                // Running out of credit mid-answer arrives here rather than as an HTTP error.
+                val error = event.obj("error")
+                val message = error?.string("message") ?: "Something went wrong."
+                state.failure = ClaudeException(ClaudeException.kindFor(null, error?.string("type"), message), message)
             }
             "session.status_idle" -> {
                 if (!state.started) return

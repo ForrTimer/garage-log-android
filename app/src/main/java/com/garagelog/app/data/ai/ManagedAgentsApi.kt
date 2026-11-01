@@ -149,20 +149,14 @@ class ManagedAgentsApi(
     }
 
     private fun errorFor(code: Int, body: String): ClaudeException {
-        val apiMessage = runCatching {
-            json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.string("message")
-        }.getOrNull()
-        val kind = when (code) {
-            401, 403 -> ClaudeErrorKind.Auth
-            429 -> ClaudeErrorKind.RateLimit
-            in 500..599 -> ClaudeErrorKind.Overloaded
-            else -> ClaudeErrorKind.Other
-        }
+        val error = runCatching { json.parseToJsonElement(body).jsonObject["error"]?.jsonObject }.getOrNull()
+        val apiMessage = error?.string("message")
         // A 404 on the agent almost always means the API key belongs to a different workspace
-        // than the one the agent was created in, which no amount of retrying fixes.
-        val message = if (code == 404) "$ASSISTANT_NAME's agent wasn't found for this API key. ${apiMessage.orEmpty()}".trim()
-        else apiMessage ?: "API error $code"
-        return ClaudeException(kind, message, status = code)
+        // than the one the agent was created in, which no amount of retrying fixes. (A 404 on a
+        // session or a memory is handled by the caller, which checks the status, not the kind.)
+        val kind = if (code == 404) ClaudeErrorKind.AgentNotFound
+        else ClaudeException.kindFor(code, error?.string("type"), apiMessage)
+        return ClaudeException(kind, apiMessage ?: "API error $code", status = code)
     }
 
     private fun url(vararg segments: String): HttpUrl =

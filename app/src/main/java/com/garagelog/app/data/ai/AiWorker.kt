@@ -106,6 +106,8 @@ class AiWorker(
             .setSmallIcon(R.drawable.ic_notification_wrench)
             .setContentTitle(title)
             .setContentText(body)
+            // Error messages say what to do and run past one line; let the notification expand.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()
