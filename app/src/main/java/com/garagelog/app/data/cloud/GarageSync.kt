@@ -54,8 +54,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * timestamp cursor: `vehicleId in [...]` plus a range on another field needs a composite index,
  * and at family scale fetching their few vehicles' records whole is cheaper than managing one.
  *
- * Known gap: two people editing the same record within one sync's window — between this device's
- * pull and its push — is resolved by whoever pushes last, not by `updatedAt`. Rare at this scale.
+ * Two people editing the same record within one sync's window (between this device's pull and its
+ * push) is settled by `updatedAt` too: each push is a transaction that won't overwrite a newer copy.
  */
 class GarageSync(
     context: Context,
@@ -192,11 +192,11 @@ class GarageSync(
      * scoping a Standard member's pushes. [mask] is the fields a Standard member may write on this
      * collection, or null if they may write whole records.
      *
-     * A Standard member's writes go one at a time rather than batched: the rules may refuse one
-     * (an admin switched a permission off while this phone had an edit waiting), and a refused
-     * batch would refuse everything with it, every sync, forever. A refused record is put back the
-     * way the garage has it via [restore], so the phone shows what's true instead of an edit that
-     * will never land.
+     * Edits go one at a time, not batched. The rules may refuse a Standard member's write (an admin
+     * switched a permission off while this phone had an edit waiting), and a refused batch would
+     * refuse everything with it, every sync, forever. A refused record, or one someone else has
+     * since saved a newer copy of, is put back the way the garage has it via [restore], so the
+     * phone shows what's true instead of an edit that will never land.
      */
     private suspend fun <T : Syncable> push(
         garageId: String,
@@ -223,28 +223,46 @@ class GarageSync(
         val ref = db.collection("garages/$garageId/$collection")
         fun fieldsOf(record: T) =
             json.encodeToJsonElement(serializer, record).toFirestore().asMap() + (SERVER_UPDATED_AT to FieldValue.serverTimestamp())
+
+        // Records only being restamped (never edited since the first upload) can't be racing
+        // anyone's edit, so the admin's first restamp of everything still goes in plain batches.
+        val changedIds = changed.mapTo(HashSet()) { it.id }
+        val edited = toSend.filter { it.id in changedIds }
         if (scope is Scope.All) {
-            toSend.chunked(BATCH_SIZE).forEach { chunk ->
+            (toSend - edited.toSet()).chunked(BATCH_SIZE).forEach { chunk ->
                 val batch = db.batch()
                 chunk.forEach { record -> batch.set(ref.document(record.id), fieldsOf(record)) }
                 batch.commit().await()
             }
-        } else {
-            toSend.forEach { record ->
-                val doc = ref.document(record.id)
-                try {
+        }
+        // Each edit is a transaction that writes only if the garage's copy isn't newer. Someone
+        // else may have saved the same record after this run's pull; without the check, whoever
+        // pushed last won even with the older edit. When theirs is newer, it replaces the edit
+        // here instead: the same rule the pull uses.
+        edited.forEach { record ->
+            val doc = ref.document(record.id)
+            try {
+                val newerThere = db.runTransaction { tx ->
+                    val there = tx.get(doc)
+                    val theirs = there.getLong("updatedAt")
+                    if (there.exists() && theirs != null && theirs > record.updatedAt) return@runTransaction there.data
                     when {
-                        mask != null -> doc.update(fieldsOf(record).filterKeys { it in mask || it == SERVER_UPDATED_AT }).await()
+                        mask != null -> tx.update(doc, fieldsOf(record).filterKeys { it in mask || it == SERVER_UPDATED_AT })
                         // Their vehicles' sort order is their own phone's business, and a vehicle
                         // is only ever deleted by an admin.
-                        collection == GarageCloud.VEHICLES -> doc.update(fieldsOf(record) - "sortOrder" - "deleted").await()
-                        else -> doc.set(fieldsOf(record)).await()
+                        scope is Scope.Vehicles && collection == GarageCloud.VEHICLES -> tx.update(doc, fieldsOf(record) - "sortOrder" - "deleted")
+                        else -> tx.set(doc, fieldsOf(record))
                     }
-                } catch (e: FirebaseFirestoreException) {
-                    if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-                    android.util.Log.d("GarageSync", "refused $collection/${record.id}; restoring the garage's copy")
-                    doc.get(Source.SERVER).await().data?.let { decode(it, serializer) }?.let { restore(it) }
+                    null
+                }.await()
+                newerThere?.let { decode(it, serializer) }?.let {
+                    android.util.Log.d("GarageSync", "$collection/${record.id} is newer in the garage; keeping that")
+                    restore(it)
                 }
+            } catch (e: FirebaseFirestoreException) {
+                if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+                android.util.Log.d("GarageSync", "refused $collection/${record.id}; restoring the garage's copy")
+                doc.get(Source.SERVER).await().data?.let { decode(it, serializer) }?.let { restore(it) }
             }
         }
         // Everything considered this run is now either in the garage or came from it.
