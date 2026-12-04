@@ -5,8 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -26,16 +24,11 @@ import kotlinx.coroutines.flow.StateFlow
  * restores the ciphertext onto a new phone, the Keystore key isn't there to open it, so it reads
  * as "no key set" rather than failing.
  *
- * Replaces androidx.security's EncryptedSharedPreferences, which Google deprecated with no further
- * releases. [migrateFromEncryptedPrefs] moves a key saved by the old store once, then deletes it.
+ * Replaced androidx.security's EncryptedSharedPreferences, which Google deprecated. The one-time
+ * move off it was removed in 2026-12, once every install had run it.
  */
 class AiKeyStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    init {
-        migrateFromEncryptedPrefs()
-    }
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _hasKey = MutableStateFlow(apiKey().isNullOrBlank().not())
     val hasKey: StateFlow<Boolean> = _hasKey
@@ -90,41 +83,8 @@ class AiKeyStore(context: Context) {
         }
     }
 
-    /**
-     * One-time move from the deprecated EncryptedSharedPreferences file. The old file is deleted
-     * only after it was read successfully, so a failed read leaves it for the next launch. Remove
-     * this (and the security-crypto dependency) once every install has run a build that has it.
-     */
-    @Suppress("DEPRECATION")
-    private fun migrateFromEncryptedPrefs() {
-        if (prefs.contains(KEY_API)) return
-        val legacyFile = appContext.dataDir.resolve("shared_prefs/$LEGACY_PREFS_NAME.xml")
-        if (!legacyFile.exists()) return
-        val moved = runCatching {
-            val legacy = EncryptedSharedPreferences.create(
-                appContext,
-                LEGACY_PREFS_NAME,
-                MasterKey.Builder(appContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-            val key = legacy.getString(KEY_API, null)?.takeIf { it.isNotBlank() }
-            if (key != null) {
-                prefs.edit(commit = true) { putString(KEY_API, encrypt(key)) }
-                check(apiKey() == key) { "Migrated key didn't read back." }
-            }
-        }
-        if (moved.isSuccess) {
-            appContext.deleteSharedPreferences(LEGACY_PREFS_NAME)
-        } else {
-            // Don't leave a half-written copy that would stop the next launch from retrying.
-            prefs.edit(commit = true) { remove(KEY_API) }
-        }
-    }
-
     private companion object {
         const val PREFS_NAME = "garage_log_secrets"
-        const val LEGACY_PREFS_NAME = "garage_log_ai"
         const val KEY_API = "anthropic_api_key"
         const val KEY_ALIAS = "garage_log_api_key"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
