@@ -20,3 +20,8 @@ managed-agents/ids.env
 
 # Firebase config for Ethan's project (public repo; keep the API key out of it)
 app/google-services.json
+
+# Release signing key and its passwords (RELEASE_SIGNING.md). Never commit these.
+/keystore.properties
+*.jks
+*.keystore

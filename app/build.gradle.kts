@@ -27,6 +27,15 @@ val bobIds = Properties().apply {
 }
 fun bobId(key: String): String = bobIds.getProperty(key, "").trim()
 
+// The release signing key and its passwords, in a gitignored keystore.properties beside the
+// gitignored .jks (see RELEASE_SIGNING.md). Lose them and published installs can never be updated.
+// Without the file, release builds fall back to the debug key so they can still be built and tested.
+val keystoreProperties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val hasReleaseKey = keystoreProperties.getProperty("storeFile")?.let { rootProject.file(it).exists() } == true
+
 android {
     namespace = "com.garagelog.app"
     compileSdk = 37
@@ -44,6 +53,17 @@ android {
         buildConfigField("String", "BOB_DATA_STORE_ID", "\"${bobId("BOB_DATA_STORE_ID")}\"")
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // R8 (full mode by default since AGP 8) strips unused code and resources: most of the
@@ -52,9 +72,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Debug-signed until a release keystore exists, so a release build can be installed and
-            // tested (Google sign-in is registered to the debug key's SHA-1). Replace before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Google sign-in needs this key's SHA-1 registered in Firebase too (RELEASE_SIGNING.md).
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 
