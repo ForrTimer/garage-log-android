@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.garagelog.app.data.ai.ScheduleSuggestion
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
+import com.garagelog.app.ui.components.CheckboxRow
 import com.garagelog.app.ui.components.LabeledTextField
 import com.garagelog.app.ui.components.MileageField
 import com.garagelog.app.ui.theme.garageColors
@@ -34,6 +36,10 @@ data class ServiceDraft(
     val checked: Boolean,
     /** Why this interval — Bob's one-line reasoning; null for the built-in defaults. */
     val note: String? = null,
+    /** "Severe conditions" ticked, with the shorter interval used under severe duty. */
+    val severe: Boolean = false,
+    val severeMiles: String = "",
+    val severeMonths: String = "",
 ) {
     fun toSchedule(vehicleId: String, now: Long) = MaintenanceScheduleEntity(
         id = UUID.randomUUID().toString(),
@@ -44,6 +50,8 @@ data class ServiceDraft(
         lastDoneMileage = null,
         lastDoneDate = null,
         updatedAt = now,
+        severeIntervalMiles = severeMiles.filter(Char::isDigit).toIntOrNull()?.takeIf { severe },
+        severeIntervalMonths = severeMonths.filter(Char::isDigit).toIntOrNull()?.takeIf { severe },
     )
 
     companion object {
@@ -52,6 +60,18 @@ data class ServiceDraft(
             miles = template.intervalMiles?.toString().orEmpty(),
             months = template.intervalMonths?.toString().orEmpty(),
             checked = checked,
+        )
+
+        /** One of Bob's suggestions, ticked, with its severe interval when the manual gives one. */
+        fun from(suggestion: ScheduleSuggestion) = ServiceDraft(
+            name = suggestion.name,
+            miles = suggestion.intervalMiles?.toString().orEmpty(),
+            months = suggestion.intervalMonths?.toString().orEmpty(),
+            checked = true,
+            note = suggestion.note.ifBlank { null },
+            severe = suggestion.severeIntervalMiles != null || suggestion.severeIntervalMonths != null,
+            severeMiles = suggestion.severeIntervalMiles?.toString().orEmpty(),
+            severeMonths = suggestion.severeIntervalMonths?.toString().orEmpty(),
         )
     }
 }
@@ -112,6 +132,33 @@ fun ServiceChecklist(
                             keyboardType = KeyboardType.Number,
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                    CheckboxRow("Severe conditions", draft.severe) { checked ->
+                        update {
+                            if (checked && it.severeMiles.isBlank() && it.severeMonths.isBlank()) {
+                                it.copy(severe = true, severeMiles = halfOf(it.miles), severeMonths = halfOf(it.months))
+                            } else {
+                                it.copy(severe = checked)
+                            }
+                        }
+                    }
+                    if (draft.severe) {
+                        Row {
+                            MileageField(
+                                "Severe (miles)",
+                                draft.severeMiles,
+                                { v -> update { it.copy(severeMiles = v) } },
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            LabeledTextField(
+                                "Severe (months)",
+                                draft.severeMonths,
+                                { v -> update { it.copy(severeMonths = v.filter(Char::isDigit)) } },
+                                keyboardType = KeyboardType.Number,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     draft.note?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = garageColors.textMuted, modifier = Modifier.padding(top = 4.dp))

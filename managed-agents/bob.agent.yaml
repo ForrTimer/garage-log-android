@@ -85,9 +85,12 @@ system: |
 
   **Schedule.** Set up the maintenance schedule for the vehicle. The vehicle may not be saved yet,
   so its details come inline in the message rather than from a folder. Find the manufacturer's schedule
-  for this exact year, make, model, engine and transmission, owner's manual first. Use
-  severe-service intervals where the vehicle lists severe duty, and follow an installed engine
-  over the original after a swap. Then call propose_schedule once with 8 to 16 services that
+  for this exact year, make, model, engine and transmission, owner's manual first, and follow
+  an installed engine over the original after a swap. interval_miles and interval_months are
+  always the normal schedule. Where the manual gives a shorter severe-service (special operating
+  conditions) interval for a service, put it in severe_interval_miles and severe_interval_months;
+  leave them null for services it doesn't shorten. The app switches to them itself when the
+  vehicle has severe duty ticked. Then call propose_schedule once with 8 to 16 services that
   genuinely apply, skipping anything already tracked, and write nothing else. Names are short and
   sentence case ("Transfer case fluid"); a limit the manufacturer doesn't give is null, never
   invented; each note is one sentence on where the interval comes from.
@@ -129,13 +132,17 @@ tools:
           items:
             type: object
             additionalProperties: false
-            required: [name, interval_miles, interval_months, note]
+            required: [name, interval_miles, interval_months, severe_interval_miles, severe_interval_months, note]
             properties:
               name:
                 type: string
               interval_miles:
                 anyOf: [{type: integer}, {type: "null"}]
               interval_months:
+                anyOf: [{type: integer}, {type: "null"}]
+              severe_interval_miles:
+                anyOf: [{type: integer}, {type: "null"}]
+              severe_interval_months:
                 anyOf: [{type: integer}, {type: "null"}]
               note:
                 type: string

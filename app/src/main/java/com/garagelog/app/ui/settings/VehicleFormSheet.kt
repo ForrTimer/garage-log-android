@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.ui.RecordsViewModel
 import com.garagelog.app.ui.ai.BobViewModel
+import com.garagelog.app.ui.components.CheckboxRow
 import com.garagelog.app.ui.components.ActionLink
 import com.garagelog.app.ui.components.FormSheetScaffold
 import com.garagelog.app.ui.components.LabeledTextField
@@ -269,7 +269,7 @@ fun VehicleFormSheet(
         )
         if (showSevereDuty) {
             Text(
-                "Any of these checked halves computed maintenance intervals, per typical OEM severe-duty schedules.",
+                "Any of these checked switches maintenance items marked \"Severe conditions\" to their shorter severe interval. Items without one keep their normal interval.",
                 style = MaterialTheme.typography.bodySmall,
                 color = garageColors.textMuted,
                 modifier = Modifier.padding(top = 6.dp),
@@ -297,15 +297,7 @@ fun VehicleFormSheet(
                 ready = form.year.isNotBlank() && form.make.isNotBlank() && form.model.isNotBlank(),
                 onRun = {
                     bob.suggestSchedule(buildEntity(), alreadyTracked = emptyList()) { suggestions ->
-                        services = suggestions.map {
-                            ServiceDraft(
-                                name = it.name,
-                                miles = it.intervalMiles?.toString().orEmpty(),
-                                months = it.intervalMonths?.toString().orEmpty(),
-                                checked = true,
-                                note = it.note.ifBlank { null },
-                            )
-                        }
+                        services = suggestions.map { ServiceDraft.from(it) }
                     }
                 },
             )
@@ -365,13 +357,5 @@ private fun VehiclePhotoPicker(
                 ActionLink("Remove photo", onClick = onRemovePhoto, tint = garageColors.alarmText)
             }
         }
-    }
-}
-
-@Composable
-private fun CheckboxRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

@@ -102,4 +102,6 @@ data class BackupSchedule(
     val intervalMonths: String? = null,
     val lastDoneMileage: String? = null,
     val lastDoneDate: String? = null,
+    val severeIntervalMiles: String? = null,
+    val severeIntervalMonths: String? = null,
 )

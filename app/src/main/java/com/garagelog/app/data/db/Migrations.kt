@@ -194,3 +194,14 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         db.execSQL("ALTER TABLE issues ADD COLUMN createdByName TEXT NOT NULL DEFAULT ''")
     }
 }
+
+/**
+ * Schedule items can carry their own severe-duty interval. Before this, any severe condition on a
+ * vehicle halved every item; existing items start with none, so nothing changes until one is set.
+ */
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE maintenance_schedules ADD COLUMN severeIntervalMiles INTEGER")
+        db.execSQL("ALTER TABLE maintenance_schedules ADD COLUMN severeIntervalMonths INTEGER")
+    }
+}

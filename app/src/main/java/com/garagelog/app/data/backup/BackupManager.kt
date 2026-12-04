@@ -138,6 +138,7 @@ private fun MaintenanceScheduleEntity.toBackup() = BackupSchedule(
     id = id, vehicleId = vehicleId, taskName = taskName, intervalMiles = intervalMiles?.toString(),
     intervalMonths = intervalMonths?.toString(), lastDoneMileage = lastDoneMileage?.toString(),
     lastDoneDate = lastDoneDate,
+    severeIntervalMiles = severeIntervalMiles?.toString(), severeIntervalMonths = severeIntervalMonths?.toString(),
 )
 
 private fun BackupSchedule.toEntity() = MaintenanceScheduleEntity(
@@ -146,5 +147,7 @@ private fun BackupSchedule.toEntity() = MaintenanceScheduleEntity(
     intervalMonths = intervalMonths?.trim()?.toDoubleOrNull()?.toInt(),
     lastDoneMileage = lastDoneMileage?.trim()?.toDoubleOrNull()?.toInt(),
     lastDoneDate = lastDoneDate,
+    severeIntervalMiles = severeIntervalMiles?.trim()?.toDoubleOrNull()?.toInt(),
+    severeIntervalMonths = severeIntervalMonths?.trim()?.toDoubleOrNull()?.toInt(),
     updatedAt = System.currentTimeMillis(),
 )

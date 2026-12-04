@@ -144,6 +144,8 @@ data class SyncSchedule(
     val lastDoneDate: String?,
     override val updatedAt: Long,
     override val deleted: Boolean,
+    val severeIntervalMiles: Int? = null,
+    val severeIntervalMonths: Int? = null,
 ) : Syncable
 
 fun VehicleEntity.toSync() = SyncVehicle(
@@ -200,12 +202,14 @@ fun MaintenanceScheduleEntity.toSync() = SyncSchedule(
     id = id, vehicleId = vehicleId, taskName = taskName, intervalMiles = intervalMiles,
     intervalMonths = intervalMonths, lastDoneMileage = lastDoneMileage, lastDoneDate = lastDoneDate,
     updatedAt = updatedAt, deleted = deleted,
+    severeIntervalMiles = severeIntervalMiles, severeIntervalMonths = severeIntervalMonths,
 )
 
 fun SyncSchedule.toEntity() = MaintenanceScheduleEntity(
     id = id, vehicleId = vehicleId, taskName = taskName, intervalMiles = intervalMiles,
     intervalMonths = intervalMonths, lastDoneMileage = lastDoneMileage, lastDoneDate = lastDoneDate,
     updatedAt = updatedAt, deleted = deleted,
+    severeIntervalMiles = severeIntervalMiles, severeIntervalMonths = severeIntervalMonths,
 )
 
 /** Whole-record last-write-wins merge: newer `updatedAt` wins outright, including tombstones. */

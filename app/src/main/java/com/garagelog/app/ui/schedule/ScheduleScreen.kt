@@ -55,6 +55,7 @@ import com.garagelog.app.ui.theme.GarageDimens
 import com.garagelog.app.ui.theme.garageColors
 import com.garagelog.app.util.DueStatus
 import com.garagelog.app.util.computeDueInfo
+import com.garagelog.app.util.intervalText
 import com.garagelog.app.util.formatMiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -303,10 +304,7 @@ private fun ScheduleRow(
                     )
                 }
                 Text(info.label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                val interval = buildList {
-                    schedule.intervalMiles?.let { add("every ${formatMiles(it)}") }
-                    schedule.intervalMonths?.let { add("every $it mo") }
-                }.joinToString(" · ")
+                val interval = intervalText(schedule, severeDuty)
                 if (interval.isNotBlank()) {
                     Text(interval, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }

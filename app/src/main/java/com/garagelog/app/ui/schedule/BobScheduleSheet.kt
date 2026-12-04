@@ -69,15 +69,7 @@ fun BobScheduleSheet(
             ready = vehicle.year != null && vehicle.make.isNotBlank() && vehicle.model.isNotBlank(),
             onRun = {
                 bob.suggestSchedule(vehicle, alreadyTracked = existing.map { it.taskName }) { suggestions ->
-                    drafts = suggestions.map {
-                        ServiceDraft(
-                            name = it.name,
-                            miles = it.intervalMiles?.toString().orEmpty(),
-                            months = it.intervalMonths?.toString().orEmpty(),
-                            checked = true,
-                            note = it.note.ifBlank { null },
-                        )
-                    }
+                    drafts = suggestions.map { ServiceDraft.from(it) }
                 }
             },
         )

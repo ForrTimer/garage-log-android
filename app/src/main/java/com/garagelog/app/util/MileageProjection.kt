@@ -70,9 +70,7 @@ fun projectSchedules(
             }
 
         val byCalendar = schedule.lastDoneDate?.let { lastDone ->
-            schedule.intervalMonths
-                ?.let { if (severeDuty) maxOf(1, it / 2) else it }
-                ?.let { addMonthsToIso(lastDone, it) }
+            schedule.effectiveIntervalMonths(severeDuty)?.let { addMonthsToIso(lastDone, it) }
         }
 
         // Whichever limit is hit first is the one that actually falls due.

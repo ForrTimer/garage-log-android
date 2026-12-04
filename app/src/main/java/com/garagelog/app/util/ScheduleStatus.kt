@@ -15,12 +15,12 @@ private const val DUE_SOON_MILES_WINDOW = 500
 
 /**
  * Pure due/overdue computation shared by the Dashboard badges and the Schedule screen.
- * [severeDuty] halves both intervals, matching the "perform at half the indicated interval"
- * caveat most OEM manuals attach to dusty/towing/extended-idling/extreme-temperature use.
+ * [severeDuty] (the vehicle's) switches an item to its own severe interval, if it has one; items
+ * without one keep their normal interval, since manuals shorten only some services.
  */
 fun computeDueInfo(schedule: MaintenanceScheduleEntity, currentMiles: Int?, severeDuty: Boolean = false): ScheduleDueInfo {
-    val effectiveIntervalMiles = schedule.intervalMiles?.let { if (severeDuty) it / 2 else it }
-    val effectiveIntervalMonths = schedule.intervalMonths?.let { if (severeDuty) maxOf(1, it / 2) else it }
+    val effectiveIntervalMiles = schedule.effectiveIntervalMiles(severeDuty)
+    val effectiveIntervalMonths = schedule.effectiveIntervalMonths(severeDuty)
 
     val mileageRemaining: Int? =
         if (effectiveIntervalMiles != null && schedule.lastDoneMileage != null && currentMiles != null) {
@@ -56,4 +56,21 @@ fun computeDueInfo(schedule: MaintenanceScheduleEntity, currentMiles: Int?, seve
             ScheduleDueInfo(DueStatus.UNKNOWN, "No interval set")
         else -> ScheduleDueInfo(DueStatus.UNKNOWN, "No service history yet — mark done once to start tracking")
     }
+}
+
+/**
+ * How an item's interval reads everywhere it's shown: "every 10,000 mi · every 12 mo". An item
+ * with a severe interval adds it ("· severe: 5,000 mi / 6 mo"), or, when [severeDuty] puts it in
+ * use, shows that interval instead, marked "(severe duty)". Blank when no interval is set.
+ */
+fun intervalText(schedule: MaintenanceScheduleEntity, severeDuty: Boolean): String {
+    fun every(miles: Int?, months: Int?) =
+        listOfNotNull(miles?.let { "every ${formatMiles(it)}" }, months?.let { "every $it mo" }).joinToString(" · ")
+    val normal = every(schedule.intervalMiles, schedule.intervalMonths)
+    if (!schedule.hasSevereInterval) return normal
+    val severeMiles = schedule.effectiveIntervalMiles(true)
+    val severeMonths = schedule.effectiveIntervalMonths(true)
+    if (severeDuty) return "${every(severeMiles, severeMonths)} (severe duty)"
+    val severe = listOfNotNull(severeMiles?.let { formatMiles(it) }, severeMonths?.let { "$it mo" }).joinToString(" / ")
+    return listOf(normal, "severe: $severe").filter { it.isNotBlank() }.joinToString(" · ")
 }

@@ -16,6 +16,7 @@ import com.garagelog.app.util.DueStatus
 import com.garagelog.app.util.FillUp
 import com.garagelog.app.util.categoryTotals
 import com.garagelog.app.util.computeDueInfo
+import com.garagelog.app.util.intervalText
 import com.garagelog.app.util.drivingRate
 import com.garagelog.app.util.fillUpMpg
 import com.garagelog.app.util.formatDate
@@ -119,10 +120,7 @@ fun assembleReport(
             val info = computeDueInfo(schedule, vehicle.miles, vehicle.isSevereDuty)
             MaintenanceLine(
                 task = schedule.taskName,
-                interval = listOfNotNull(
-                    schedule.intervalMiles?.let { "every ${formatMiles(it)}" },
-                    schedule.intervalMonths?.let { "every $it mo" },
-                ).joinToString(" · ").ifBlank { "—" },
+                interval = intervalText(schedule, vehicle.isSevereDuty).ifBlank { "—" },
                 lastDone = listOfNotNull(
                     schedule.lastDoneDate?.let { formatDate(it) },
                     schedule.lastDoneMileage?.let { formatMiles(it) },

@@ -7,6 +7,7 @@ import com.garagelog.app.data.entity.LogEntryEntity
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.util.computeDueInfo
+import com.garagelog.app.util.intervalText
 import com.garagelog.app.util.fillUpMpg
 import com.garagelog.app.util.formatMiles
 import com.garagelog.app.util.vehicleSpecLines
@@ -52,10 +53,7 @@ object GarageContext {
         } else {
             schedules.forEach { schedule ->
                 val due = computeDueInfo(schedule, vehicle.miles, vehicle.isSevereDuty)
-                val interval = listOfNotNull(
-                    schedule.intervalMiles?.let { formatMiles(it) },
-                    schedule.intervalMonths?.let { "$it mo" },
-                ).joinToString(" / ").ifEmpty { "no interval" }
+                val interval = intervalText(schedule, vehicle.isSevereDuty).ifEmpty { "no interval" }
                 val lastDone = if (schedule.lastDoneDate != null || schedule.lastDoneMileage != null) {
                     "last done ${schedule.lastDoneDate ?: "?"} at ${schedule.lastDoneMileage?.toString() ?: "?"} mi"
                 } else {

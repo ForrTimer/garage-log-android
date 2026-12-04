@@ -334,6 +334,9 @@ data class ScheduleSuggestion(
     @SerialName("interval_miles") val intervalMiles: Int? = null,
     @SerialName("interval_months") val intervalMonths: Int? = null,
     val note: String = "",
+    /** The manual's shorter severe-duty interval, when it gives one. */
+    @SerialName("severe_interval_miles") val severeIntervalMiles: Int? = null,
+    @SerialName("severe_interval_months") val severeIntervalMonths: Int? = null,
 )
 
 @Serializable
