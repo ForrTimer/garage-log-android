@@ -22,7 +22,10 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
-    function myEmail() { return request.auth.token.email.lower(); }
+    // Invites are keyed by email, so only an email someone proved they own counts. Google sign-in
+    // emails are always verified; an email + password account is once its owner opens our link.
+    function emailVerified() { return request.auth.token.get('email_verified', false) == true; }
+    function myEmail() { return emailVerified() ? request.auth.token.email.lower() : ''; }
 
     function garage(g) { return get(/databases/$(database)/documents/garages/$(g)).data; }
     function memberPath(g) { return /databases/$(database)/documents/garages/$(g)/members/$(uid()); }

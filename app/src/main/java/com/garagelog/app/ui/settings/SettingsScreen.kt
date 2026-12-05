@@ -83,7 +83,7 @@ fun SettingsScreen(
             GarageCard(modifier = Modifier.padding(bottom = 12.dp)) {
                 Text("About this data", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Stored on this device, and synced to Drive automatically once you're signed in above. The JSON export below is still worth keeping as a manual backup either way.",
+                    "Stored on this device, and synced to Google Drive or your sync file automatically once you turn one on above. The JSON export below is still worth keeping as a manual backup either way.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )

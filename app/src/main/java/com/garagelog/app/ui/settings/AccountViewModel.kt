@@ -8,7 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import android.net.Uri
+import com.garagelog.app.data.auth.AccountInfo
 import com.garagelog.app.data.auth.SignInStep
+import com.garagelog.app.data.sync.SyncFileInfo
 import com.garagelog.app.data.entity.NotificationPrefsEntity
 import com.garagelog.app.data.sync.SyncStatus
 import com.garagelog.app.di.ServiceLocator
@@ -17,14 +20,23 @@ import com.garagelog.app.ui.locator
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-/** Settings that are about this phone and account: Google/Drive sign-in, backups, reminders. */
+/** Settings that are about this phone and account: sign-in (Google or email), Drive and file sync, backups, reminders. */
 class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
 
+    /** The Google account Drive backup uses; null = Drive not connected. */
     val signedInEmail: StateFlow<String?> = locator.authManager.signedInEmail
+    /** The Garage Log (Firebase) account: Google, email, or both. */
+    val account: StateFlow<AccountInfo?> = locator.authManager.account
+    val syncFile: StateFlow<SyncFileInfo?> = locator.fileSyncStore.file
+
+    private val _busy = MutableStateFlow(false)
+    /** An email sign-in call is running: buttons wait. */
+    val busy: StateFlow<Boolean> = _busy
     val syncStatus: StateFlow<SyncStatus> = locator.syncStatusHolder.status
 
     private val _pendingDriveConsent = MutableSharedFlow<IntentSender>()
@@ -39,6 +51,7 @@ class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
             when (step) {
                 is SignInStep.Complete -> {
                     messages.post("Signed in as ${step.email}.")
+                    postNotice()
                     locator.requestSync()
                 }
                 is SignInStep.NeedsDriveConsent -> _pendingDriveConsent.emit(step.intentSender)
@@ -46,11 +59,82 @@ class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
         }.onFailure { messages.post("Sign-in failed: ${it.message}") }
     }
 
+    private suspend fun postNotice() {
+        locator.authManager.takeNotice()?.let { messages.post(it) }
+    }
+
     fun completeDriveConsent(data: Intent?) = viewModelScope.launch {
         locator.authManager.completeDriveConsent(data).onSuccess { step ->
             messages.post("Signed in as ${step.email}.")
+            postNotice()
             locator.requestSync()
         }.onFailure { messages.post("Couldn't finish connecting Drive: ${it.message}") }
+    }
+
+    // ---- Email sign-in ----
+
+    private fun emailCall(block: suspend () -> Result<String>, onSuccess: () -> Unit = {}) = viewModelScope.launch {
+        if (_busy.value) return@launch
+        _busy.value = true
+        try {
+            block().onSuccess { message ->
+                messages.post(message)
+                onSuccess()
+            }.onFailure { messages.post(it.message ?: "Something went wrong. Try again.") }
+        } finally {
+            _busy.value = false
+        }
+    }
+
+    fun createEmailAccount(name: String, email: String, password: String, onSuccess: () -> Unit) = emailCall({
+        locator.authManager.createEmailAccount(name, email, password).map { info ->
+            if (info.emailVerified) "Password added. You can sign in with ${info.email} on any phone."
+            else "Account created. We emailed a link to ${info.email}: open it to confirm your address."
+        }
+    }, onSuccess)
+
+    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit) = emailCall({
+        locator.authManager.signInWithEmail(email, password).map { "Signed in as ${it.email}." }
+    }, onSuccess)
+
+    fun addPassword(password: String, onSuccess: () -> Unit) = emailCall({
+        locator.authManager.addPassword(password).map { "Password added. You can also sign in with ${it.email} and this password." }
+    }, onSuccess)
+
+    fun sendPasswordReset(email: String) = emailCall({
+        locator.authManager.sendPasswordReset(email)
+            .map { "If there's an account for that email, a link to set a new password is on its way." }
+    })
+
+    fun resendVerificationEmail() = emailCall({
+        locator.authManager.resendVerificationEmail().map { "Sent. Check your inbox (and spam folder)." }
+    })
+
+    fun checkEmailVerified() = emailCall({
+        locator.authManager.checkEmailVerified().map { verified ->
+            if (verified) "Email confirmed. Thanks!" else "Not confirmed yet. Open the link in the email, then tap this again."
+        }
+    })
+
+    // ---- Backup places ----
+
+    fun disconnectDrive() = viewModelScope.launch {
+        locator.authManager.disconnectDrive()
+        messages.post("Google Drive disconnected. What's already in Drive stays there.")
+    }
+
+    fun connectSyncFile(uri: Uri) = viewModelScope.launch {
+        locator.fileSyncStore.connect(uri)
+            .onSuccess {
+                messages.post("Syncing to ${it.name}.")
+                locator.requestSync()
+            }
+            .onFailure { messages.post(it.message ?: "Couldn't use that file.") }
+    }
+
+    fun disconnectSyncFile() = viewModelScope.launch {
+        locator.fileSyncStore.disconnect()
+        messages.post("Stopped syncing to the file. The file itself is still there.")
     }
 
     fun signOut() = viewModelScope.launch {
