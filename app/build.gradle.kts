@@ -53,6 +53,8 @@ android {
         buildConfigField("String", "BOB_DATA_STORE_ID", "\"${bobId("BOB_DATA_STORE_ID")}\"")
         // The garage's Bob server (functions/index.js, build step 6), used while in a shared garage.
         buildConfigField("String", "BOB_PROXY_URL", "\"https://us-central1-garage-log-1d7b1.cloudfunctions.net/bob\"")
+        // Garage Log Plus purchase check (functions/billing.js verifyPurchase).
+        buildConfigField("String", "PLUS_VERIFY_URL", "\"https://us-central1-garage-log-1d7b1.cloudfunctions.net/verifyPurchase\"")
     }
 
     signingConfigs {
@@ -76,6 +78,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Google sign-in needs this key's SHA-1 registered in Firebase too (RELEASE_SIGNING.md).
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // The published app reaches Bob only through the garage server, which swaps in the real
+            // ids (functions/index.js), so release builds carry none of the account's ids.
+            buildConfigField("String", "BOB_AGENT_ID", "\"\"")
+            buildConfigField("String", "BOB_ENVIRONMENT_ID", "\"\"")
+            buildConfigField("String", "BOB_NOTES_STORE_ID", "\"\"")
+            buildConfigField("String", "BOB_DATA_STORE_ID", "\"\"")
         }
     }
 
@@ -104,6 +112,8 @@ kotlin {
 
 dependencies {
     // Shared garages (multi-user): Auth + Firestore only. No Analytics, deliberately.
+    // Garage Log Plus subscriptions (data/plus/BillingManager).
+    implementation("com.android.billingclient:billing:9.1.0")
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)

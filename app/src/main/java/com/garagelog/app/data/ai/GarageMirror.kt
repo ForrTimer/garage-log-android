@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class GarageMirror(
     private val api: ManagedAgentsApi,
-    private val storeId: String,
+    private val storeIdOf: () -> String,
     private val vehicleRepository: VehicleRepository,
     private val logRepository: LogRepository,
     private val issueRepository: IssueRepository,
@@ -47,6 +47,7 @@ class GarageMirror(
     private val lock = Mutex()
 
     suspend fun sync() = lock.withLock {
+        val storeId = storeIdOf()
         val partial = partialView()
         val desired = render().let { files -> if (partial) files - INDEX else files }
         val remote = api.listMemories(storeId).associateBy { it.path }

@@ -104,14 +104,16 @@ class ServiceLocator(context: Context) {
     private val managedAgentsApi = ManagedAgentsApi(
         keyStore = aiKeyStore,
         viaGarage = { garageCloud.membership.value.garageId != null },
+        garageId = { garageCloud.membership.value.garageId },
         idToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token },
         httpClient = ManagedAgentsApi.withTimeouts(httpClient),
     )
+    private val bobAgent = BobAgent(appContext, managedAgentsApi, aiRunHolder)
     val aiRepository = AiRepository(
-        bob = BobAgent(appContext, managedAgentsApi, aiRunHolder),
+        bob = bobAgent,
         mirror = GarageMirror(
             api = managedAgentsApi,
-            storeId = BobAgent.DATA_STORE_ID,
+            storeIdOf = { bobAgent.dataStoreId },
             vehicleRepository = vehicleRepository,
             logRepository = logRepository,
             issueRepository = issueRepository,
@@ -162,7 +164,23 @@ class ServiceLocator(context: Context) {
         photoStore = photoStore,
         notificationPrefsRepository = notificationPrefsRepository,
         onNotificationPrefsPulled = { MileageReminderScheduler.reschedule(appContext, it) },
+        cloudPhotos = { !plusRepository.state.value.locked },
     )
+
+    /** Garage Log Plus as the server reports it (functions/plus.js), and buying it. */
+    private val plusScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    val plusRepository: com.garagelog.app.data.plus.PlusRepository by lazy {
+        com.garagelog.app.data.plus.PlusRepository(garageCloud.membership, plusScope)
+    }
+    val billingManager: com.garagelog.app.data.plus.BillingManager by lazy {
+        com.garagelog.app.data.plus.BillingManager(
+            context = appContext,
+            membership = garageCloud.membership,
+            idToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token },
+            httpClient = httpClient,
+            scope = plusScope,
+        )
+    }
 
     val syncRepository = SyncRepository(
         database = database,

@@ -79,6 +79,11 @@ class GarageSync(
     private val photoStore: PhotoStore,
     private val notificationPrefsRepository: NotificationPrefsRepository,
     private val onNotificationPrefsPulled: (NotificationPrefsEntity) -> Unit,
+    /**
+     * False in a free garage once Plus is enforced: photos then stay on the phone and in Drive,
+     * and the storage rules would refuse the upload anyway (design doc: Tier split).
+     */
+    private val cloudPhotos: () -> Boolean = { true },
 ) {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
@@ -329,6 +334,7 @@ class GarageSync(
      * always has its image there. A photo whose image isn't on this phone isn't sent.
      */
     private suspend fun pushPhotos(garageId: String, justPulled: List<SyncPhoto>, scope: Scope) {
+        if (!cloudPhotos()) return
         val logVehicles = logRepository.getAllForSync().associate { it.id to it.vehicleId }
         val issueVehicles = issueRepository.getAllForSync().associate { it.id to it.vehicleId }
         val photos = photoRepository.getAllForSync().associateBy { it.id }
@@ -395,7 +401,7 @@ class GarageSync(
 
     /** Uploads a display photo unless the garage already has it (a photo's key never changes). */
     private suspend fun uploadVehiclePhoto(garageId: String, vehicle: SyncVehicle, file: File) {
-        if (!file.exists()) return
+        if (!file.exists() || !cloudPhotos()) return
         val ref = vehicleImageRef(garageId, vehicle.id, vehicle.photoKey ?: return)
         try {
             ref.metadata.await()

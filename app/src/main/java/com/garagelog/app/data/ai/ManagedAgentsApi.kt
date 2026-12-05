@@ -43,12 +43,21 @@ class ManagedAgentsApi(
      * (functions/index.js), which holds the Claude key, instead of straight to Anthropic.
      */
     private val viaGarage: () -> Boolean,
+    /** The shared garage this phone works in; sent as x-garage-id so the server knows which. */
+    private val garageId: () -> String?,
     /** The signed-in person's Firebase ID token, which the garage server checks. */
     private val idToken: suspend () -> String?,
     /** Derived from the app's shared client by [withTimeouts], so it shares its pools. */
     private val httpClient: OkHttpClient,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * True when calls go straight to Anthropic on a key saved on this phone. Only debug builds
+     * honour a saved key (design doc: Bring-your-own-key): the published app always goes through
+     * the garage server, so it never needs Bob's account ids.
+     */
+    fun usesOwnKey(): Boolean = BuildConfig.DEBUG && !keyStore.apiKey().isNullOrBlank()
 
     suspend fun createSession(body: JsonObject): JsonObject =
         call(post(url("sessions"), body, AGENTS_BETA))
@@ -145,7 +154,7 @@ class ManagedAgentsApi(
      */
     private suspend fun routed(request: Request): Pair<Request, Boolean> {
         val apiKey = keyStore.apiKey()
-        if (!apiKey.isNullOrBlank()) return request.newBuilder().header("x-api-key", apiKey).build() to false
+        if (BuildConfig.DEBUG && !apiKey.isNullOrBlank()) return request.newBuilder().header("x-api-key", apiKey).build() to false
         if (viaGarage()) {
             val token = idToken() ?: throw ClaudeException(
                 ClaudeErrorKind.Other,
@@ -153,7 +162,9 @@ class ManagedAgentsApi(
             )
             val url = (BuildConfig.BOB_PROXY_URL + request.url.encodedPath +
                 (request.url.encodedQuery?.let { "?$it" } ?: "")).toHttpUrl()
-            return request.newBuilder().url(url).header("authorization", "Bearer $token").build() to true
+            return request.newBuilder().url(url).header("authorization", "Bearer $token")
+                .apply { garageId()?.let { header("x-garage-id", it) } }
+                .build() to true
         }
         throw ClaudeException(ClaudeErrorKind.NoApiKey, "No API key")
     }
