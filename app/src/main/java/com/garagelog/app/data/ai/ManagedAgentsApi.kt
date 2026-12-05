@@ -139,10 +139,13 @@ class ManagedAgentsApi(
             .header("content-type", "application/json")
 
     /**
-     * Signs [request]: to the garage server with the person's ID token when in a shared garage,
-     * otherwise to Anthropic with this phone's own key. Returns whether it went via the garage.
+     * Signs [request]: to Anthropic with this phone's own key when it has one (its owner chose to
+     * pay for their own calls, so it wins even in a shared garage), otherwise to the garage server
+     * with the person's ID token. Returns whether it went via the garage.
      */
     private suspend fun routed(request: Request): Pair<Request, Boolean> {
+        val apiKey = keyStore.apiKey()
+        if (!apiKey.isNullOrBlank()) return request.newBuilder().header("x-api-key", apiKey).build() to false
         if (viaGarage()) {
             val token = idToken() ?: throw ClaudeException(
                 ClaudeErrorKind.Other,
@@ -152,9 +155,7 @@ class ManagedAgentsApi(
                 (request.url.encodedQuery?.let { "?$it" } ?: "")).toHttpUrl()
             return request.newBuilder().url(url).header("authorization", "Bearer $token").build() to true
         }
-        val apiKey = keyStore.apiKey()
-        if (apiKey.isNullOrBlank()) throw ClaudeException(ClaudeErrorKind.NoApiKey, "No API key")
-        return request.newBuilder().header("x-api-key", apiKey).build() to false
+        throw ClaudeException(ClaudeErrorKind.NoApiKey, "No API key")
     }
 
     private suspend fun call(unsigned: Request): JsonObject = withContext(Dispatchers.IO) {
