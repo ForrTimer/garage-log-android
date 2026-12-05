@@ -45,7 +45,34 @@ service cloud.firestore {
 
     function invite() { return get(/databases/$(database)/documents/invites/$(myEmail())).data; }
 
+    // Garage Log Plus (functions/plus.js, billing.js). Until config/billing.enforced is true every
+    // garage acts as Plus, so nothing changes for today's garages. Entitlements are written only
+    // by Cloud Functions from Google Play.
+    function billingPath() { return /databases/$(database)/documents/config/billing; }
+    function enforced() { return exists(billingPath()) && get(billingPath()).data.get('enforced', false) == true; }
+    function entitlementPath(g) { return /databases/$(database)/documents/entitlements/$(g); }
+    function plusActive(g) {
+      let e = get(entitlementPath(g)).data;
+      return e.get('source', '') == 'comp'
+        || (e.get('state', '') in ['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD']
+            && e.get('expiresAt', request.time) > request.time);
+    }
+    function hasPlus(g) { return !enforced() || (exists(entitlementPath(g)) && plusActive(g)); }
+    // 3 members in a free garage, 10 with Plus. memberCount is kept by the countMembers function.
+    function underMemberLimit(g) {
+      return !enforced()
+        || garage(g).get('memberCount', 0) < ((exists(entitlementPath(g)) && plusActive(g)) ? 10 : 3);
+    }
+
     // Per-person data: reminder settings and which garages they belong to. Nobody else's business.
+    match /config/{doc} {
+      allow read: if signedIn();
+    }
+
+    match /entitlements/{g} {
+      allow read: if isMember(g);
+    }
+
     match /users/{userId}/{document=**} {
       allow read, write: if signedIn() && uid() == userId;
     }
@@ -55,6 +82,7 @@ service cloud.firestore {
     match /invites/{email} {
       allow read: if signedIn() && (email == myEmail() || isAdmin(resource.data.garageId));
       allow create: if isAdmin(request.resource.data.garageId)
+        && underMemberLimit(request.resource.data.garageId)
         && request.resource.data.email == email
         && request.resource.data.role in ['admin', 'standard'];
       // An admin can re-send it, but not take over another garage's invite.
@@ -68,13 +96,20 @@ service cloud.firestore {
 
     match /garages/{g} {
       allow read: if isMember(g);
-      allow create: if signedIn() && request.resource.data.createdBy == uid();
-      allow update: if isAdmin(g) && request.resource.data.createdBy == resource.data.createdBy;
+      allow create: if signedIn() && request.resource.data.createdBy == uid()
+        && !('memberCount' in request.resource.data);
+      allow update: if isAdmin(g) && request.resource.data.createdBy == resource.data.createdBy
+        && keeps(['memberCount']);
+
+      // This month's Bob spend, for the usage meter. Written by the Bob proxy only.
+      match /usage/{month} {
+        allow read: if isMember(g);
+      }
 
       match /members/{memberId} {
         // Standard members see only their own doc; admins see everyone.
         allow read: if isAdmin(g) || (signedIn() && memberId == uid());
-        allow create: if
+        allow create: if underMemberLimit(g) && (
           // An admin adds someone directly.
           isAdmin(g)
           // The garage's creator makes themself its first admin.
@@ -86,7 +121,7 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/invites/$(myEmail()))
               && invite().garageId == g
               && request.resource.data.role == invite().role
-              && request.resource.data.vehicleIds == invite().vehicleIds);
+              && request.resource.data.vehicleIds == invite().vehicleIds));
         // The creator can't be demoted or removed, so a garage always keeps its owner.
         allow update: if isAdmin(g)
           && (memberId != garage(g).createdBy || request.resource.data.role == 'admin');
@@ -119,6 +154,7 @@ service cloud.firestore {
       match /{kind}/{id} {
         allow read: if kind in ['logs', 'issues', 'photos'] && canSee(g, resource.data.vehicleId);
         allow create: if kind in ['logs', 'issues', 'photos']
+          && (kind != 'photos' || hasPlus(g))
           && canSee(g, request.resource.data.vehicleId)
           && (isAdmin(g) || request.resource.data.get('createdBy', '') == uid());
         allow update: if kind in ['logs', 'issues', 'photos']

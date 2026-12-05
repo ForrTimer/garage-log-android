@@ -22,6 +22,17 @@ service firebase.storage {
       return isMember(g) && firestore.exists(photoDoc(g, id))
         && canSee(g, firestore.get(photoDoc(g, id)).data.vehicleId);
     }
+    // Garage Log Plus: uploads need it once config/billing.enforced is true (see firestore.rules).
+    // Photos already uploaded stay readable after Plus lapses.
+    function billingDoc() { return /databases/(default)/documents/config/billing; }
+    function entitlementDoc(g) { return /databases/(default)/documents/entitlements/$(g); }
+    function hasPlus(g) {
+      return !(firestore.exists(billingDoc()) && firestore.get(billingDoc()).data.get('enforced', false) == true)
+        || (firestore.exists(entitlementDoc(g)) && (
+          firestore.get(entitlementDoc(g)).data.get('source', '') == 'comp'
+          || (firestore.get(entitlementDoc(g)).data.get('state', '') in ['SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD']
+              && firestore.get(entitlementDoc(g)).data.get('expiresAt', request.time) > request.time)));
+    }
     function isImage() {
       return request.resource.size < 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
     }
@@ -31,13 +42,14 @@ service firebase.storage {
       allow create, update: if file.matches('[^/]+[.]jpg')
         && isMember(g)
         && isImage()
+        && hasPlus(g)
         && (!firestore.exists(photoDoc(g, file.split('[.]')[0])) || canSeePhoto(g, file.split('[.]')[0]));
       allow delete: if false;
     }
 
     match /garages/{g}/vehicles/{vehicleId}/{file} {
       allow read: if file.matches('[^/]+[.]jpg') && isMember(g) && canSee(g, vehicleId);
-      allow create, update: if file.matches('[^/]+[.]jpg') && isAdmin(g) && isImage();
+      allow create, update: if file.matches('[^/]+[.]jpg') && isAdmin(g) && isImage() && hasPlus(g);
       allow delete: if false;
     }
   }
