@@ -1,5 +1,6 @@
 package com.garagelog.app.data.ai
 
+import com.garagelog.app.BuildConfig
 import android.os.Looper
 import java.io.Closeable
 import java.io.IOException
@@ -37,6 +38,13 @@ data class RemoteMemory(val id: String, val path: String, val sha256: String)
  */
 class ManagedAgentsApi(
     private val keyStore: AiKeyStore,
+    /**
+     * True when this phone is in a shared garage: requests then go to the garage's Bob server
+     * (functions/index.js), which holds the Claude key, instead of straight to Anthropic.
+     */
+    private val viaGarage: () -> Boolean,
+    /** The signed-in person's Firebase ID token, which the garage server checks. */
+    private val idToken: suspend () -> String?,
     /** Derived from the app's shared client by [withTimeouts], so it shares its pools. */
     private val httpClient: OkHttpClient,
 ) {
@@ -66,11 +74,12 @@ class ManagedAgentsApi(
         val streamUrl = url("sessions", sessionId, "events", "stream").newBuilder()
             .addQueryParameter("event_deltas[]", "agent.message")
             .build()
-        val response = execute(get(streamUrl, AGENTS_BETA).newBuilder().header("accept", "text/event-stream").build())
+        val (request, garage) = routed(get(streamUrl, AGENTS_BETA).newBuilder().header("accept", "text/event-stream").build())
+        val response = execute(request)
         if (!response.isSuccessful) {
             val body = response.body.string()
             response.close()
-            throw errorFor(response.code, body)
+            throw errorFor(response.code, body, garage)
         }
         EventStream(response, json)
     }
@@ -124,19 +133,35 @@ class ManagedAgentsApi(
     private fun post(url: HttpUrl, body: JsonObject, beta: String) =
         Request.Builder().url(url).post(body.toString().toRequestBody(JSON_MEDIA)).headers(beta).build()
 
-    private fun Request.Builder.headers(beta: String): Request.Builder {
-        val apiKey = keyStore.apiKey()
-        if (apiKey.isNullOrBlank()) throw ClaudeException(ClaudeErrorKind.NoApiKey, "No API key")
-        return header("x-api-key", apiKey)
-            .header("anthropic-version", ANTHROPIC_VERSION)
+    private fun Request.Builder.headers(beta: String): Request.Builder =
+        header("anthropic-version", ANTHROPIC_VERSION)
             .header("anthropic-beta", beta)
             .header("content-type", "application/json")
+
+    /**
+     * Signs [request]: to the garage server with the person's ID token when in a shared garage,
+     * otherwise to Anthropic with this phone's own key. Returns whether it went via the garage.
+     */
+    private suspend fun routed(request: Request): Pair<Request, Boolean> {
+        if (viaGarage()) {
+            val token = idToken() ?: throw ClaudeException(
+                ClaudeErrorKind.Other,
+                "Sign in to the shared garage again (Settings → Shared garage) to use $ASSISTANT_NAME.",
+            )
+            val url = (BuildConfig.BOB_PROXY_URL + request.url.encodedPath +
+                (request.url.encodedQuery?.let { "?$it" } ?: "")).toHttpUrl()
+            return request.newBuilder().url(url).header("authorization", "Bearer $token").build() to true
+        }
+        val apiKey = keyStore.apiKey()
+        if (apiKey.isNullOrBlank()) throw ClaudeException(ClaudeErrorKind.NoApiKey, "No API key")
+        return request.newBuilder().header("x-api-key", apiKey).build() to false
     }
 
-    private suspend fun call(request: Request): JsonObject = withContext(Dispatchers.IO) {
+    private suspend fun call(unsigned: Request): JsonObject = withContext(Dispatchers.IO) {
+        val (request, garage) = routed(unsigned)
         execute(request).use { response ->
             val body = response.body.string()
-            if (!response.isSuccessful) throw errorFor(response.code, body)
+            if (!response.isSuccessful) throw errorFor(response.code, body, garage)
             if (body.isBlank()) JsonObject(emptyMap())
             else runCatching { json.parseToJsonElement(body).jsonObject }.getOrDefault(JsonObject(emptyMap()))
         }
@@ -148,15 +173,20 @@ class ManagedAgentsApi(
         throw networkFailure(e)
     }
 
-    private fun errorFor(code: Int, body: String): ClaudeException {
+    private fun errorFor(code: Int, body: String, viaGarage: Boolean): ClaudeException {
         val error = runCatching { json.parseToJsonElement(body).jsonObject["error"]?.jsonObject }.getOrNull()
         val apiMessage = error?.string("message")
+        // The garage server's own refusals (not a member, Standard asking for chat) are already
+        // worded for the person; Claude's errors behind it are about the garage's key, not theirs.
+        if (error?.string("source") == "garage") {
+            return ClaudeException(ClaudeErrorKind.Other, apiMessage ?: "The garage server refused that.", status = code)
+        }
         // A 404 on the agent almost always means the API key belongs to a different workspace
         // than the one the agent was created in, which no amount of retrying fixes. (A 404 on a
         // session or a memory is handled by the caller, which checks the status, not the kind.)
         val kind = if (code == 404) ClaudeErrorKind.AgentNotFound
         else ClaudeException.kindFor(code, error?.string("type"), apiMessage)
-        return ClaudeException(kind, apiMessage ?: "API error $code", status = code)
+        return ClaudeException(kind, apiMessage ?: "API error $code", status = code, viaGarage = viaGarage)
     }
 
     private fun url(vararg segments: String): HttpUrl =

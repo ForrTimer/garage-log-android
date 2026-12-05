@@ -482,6 +482,7 @@ class GarageCloud(
         const val SCHEDULES = "schedules"
         const val LOGS = "logs"
         const val ISSUES = "issues"
+        const val PHOTOS = "photos"
         private const val BATCH_SIZE = 400
         private const val PREFS_NAME = "garage_log_cloud"
         private const val KEY_GARAGE = "garage_id"

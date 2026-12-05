@@ -14,6 +14,7 @@ interface PhotoRepository {
     suspend fun softDelete(id: String)
     suspend fun softDeleteForOwner(ownerType: String, ownerId: String)
     suspend fun softDeleteForVehicle(vehicleId: String)
+    suspend fun stampUnowned(uid: String)
     suspend fun deleteAll()
 }
 
@@ -30,5 +31,6 @@ class RoomPhotoRepository(private val dao: PhotoDao) : PhotoRepository {
     override suspend fun softDeleteForOwner(ownerType: String, ownerId: String) =
         dao.softDeleteForOwner(ownerType, ownerId, System.currentTimeMillis())
     override suspend fun softDeleteForVehicle(vehicleId: String) = dao.softDeleteForVehicle(vehicleId, System.currentTimeMillis())
+    override suspend fun stampUnowned(uid: String) = dao.stampUnowned(uid)
     override suspend fun deleteAll() = dao.deleteAll()
 }

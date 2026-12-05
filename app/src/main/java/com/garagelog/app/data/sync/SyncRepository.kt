@@ -58,15 +58,11 @@ class SyncRepository(
         }
     }
 
-    /**
-     * Records go through the garage. Attachment photos still ride Drive (for the signed-in
-     * account) until photos move to Cloud Storage, so nothing that synced before stops syncing.
-     */
+    /** Records and attachment photos both go through the garage (photos in Cloud Storage). */
     private suspend fun syncGarage() {
         statusHolder.onSyncStarted()
         try {
             garageSync.sync()
-            authManager.getValidAccessToken()?.let { syncPhotos(it) }
             statusHolder.onSyncSucceeded()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

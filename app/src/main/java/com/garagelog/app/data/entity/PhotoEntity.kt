@@ -15,4 +15,6 @@ data class PhotoEntity(
     val driveFileId: String? = null,
     val updatedAt: Long = 0L,
     val deleted: Boolean = false,
+    /** Firebase uid of whoever added it, in a shared garage; "" otherwise. */
+    val createdBy: String = "",
 )

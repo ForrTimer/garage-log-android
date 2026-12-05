@@ -4,7 +4,16 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.room.withTransaction
 import com.garagelog.app.data.db.AppDatabase
+import android.net.Uri
 import com.garagelog.app.data.entity.NotificationPrefsEntity
+import com.garagelog.app.data.entity.PhotoOwnerType
+import com.garagelog.app.data.photo.PhotoStore
+import com.garagelog.app.data.repository.PhotoRepository
+import com.garagelog.app.data.sync.SyncPhoto
+import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.storageMetadata
+import java.io.File
 import com.garagelog.app.data.repository.IssueRepository
 import com.garagelog.app.data.repository.LogRepository
 import com.garagelog.app.data.repository.NotificationPrefsRepository
@@ -66,11 +75,14 @@ class GarageSync(
     private val logRepository: LogRepository,
     private val issueRepository: IssueRepository,
     private val scheduleRepository: ScheduleRepository,
+    private val photoRepository: PhotoRepository,
+    private val photoStore: PhotoStore,
     private val notificationPrefsRepository: NotificationPrefsRepository,
     private val onNotificationPrefsPulled: (NotificationPrefsEntity) -> Unit,
 ) {
     private val auth = FirebaseAuth.getInstance()
     private val db = FirebaseFirestore.getInstance()
+    private val storage = FirebaseStorage.getInstance()
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -111,23 +123,47 @@ class GarageSync(
             schedules = pull(garageId, GarageCloud.SCHEDULES, scope, SyncSchedule.serializer()),
             logs = pull(garageId, GarageCloud.LOGS, scope, SyncLog.serializer()),
             issues = pull(garageId, GarageCloud.ISSUES, scope, SyncIssue.serializer()),
+            photos = pull(garageId, GarageCloud.PHOTOS, scope, SyncPhoto.serializer()),
         )
         apply(pulled)
         // Entries from before "added by" stamps get this person's now, and go up with this push.
         localData.stampOwnEntries(uid, cloud.currentStamp, isOwner = garage.getString("createdBy") == uid)
+        photoRepository.stampUnowned(uid)
 
         // What a Standard member may write on vehicles and schedules; null = whole records.
         val vehicleMask = if (scope is Scope.Vehicles && !permissions.editVehicles) VEHICLE_MASK else null
         val scheduleMask = if (scope is Scope.Vehicles && !permissions.editSchedules) SCHEDULE_MASK else null
+        // Display photos picked before they were shared go up once, from an admin's phone.
+        val photosSharedKey = "vehicle_photos_shared_$garageId"
+        if (scope is Scope.All && !prefs.getBoolean(photosSharedKey, false)) {
+            val now = System.currentTimeMillis()
+            vehicleRepository.getAllForSync().filter { it.photoPath != null && !it.deleted }
+                .forEach { vehicleRepository.upsert(it.copy(updatedAt = now)) }
+        }
         val localVehicles = vehicleRepository.getAllForSync().associateBy { it.id }
         push(garageId, GarageCloud.VEHICLES, localVehicles.values.map { it.toSync() }, pulled.vehicles, scope, SyncVehicle.serializer(), vehicleMask,
-            restore = { vehicleRepository.upsert(it.toEntity().copy(photoPath = localVehicles[it.id]?.photoPath)) }) { it.id }
+            restore = { remote ->
+                val here = localVehicles[remote.id]?.photoPath
+                val path = displayPhotoPath(remote, here)
+                if (here != null && here != path) photoStore.delete(here)
+                vehicleRepository.upsert(remote.toEntity().copy(photoPath = path))
+            },
+            // Only an admin's phone sets the garage's display photos (Standard pushes leave photoKey out).
+            beforeWrite = { vehicle ->
+                val path = localVehicles[vehicle.id]?.photoPath
+                if (scope is Scope.All && !vehicle.photoKey.isNullOrEmpty() && path != null) uploadVehiclePhoto(garageId, vehicle, File(path))
+            },
+        ) { it.id }
+        if (scope is Scope.All) prefs.edit { putBoolean(photosSharedKey, true) }
         push(garageId, GarageCloud.SCHEDULES, scheduleRepository.getAllForSync().map { it.toSync() }, pulled.schedules, scope, SyncSchedule.serializer(), scheduleMask,
             restore = { scheduleRepository.upsert(it.toEntity()) }) { it.vehicleId }
         push(garageId, GarageCloud.LOGS, logRepository.getAllForSync().map { it.toSync() }, pulled.logs, scope, SyncLog.serializer(), null,
             restore = { logRepository.upsert(it.toEntity()) }) { it.vehicleId }
         push(garageId, GarageCloud.ISSUES, issueRepository.getAllForSync().map { it.toSync() }, pulled.issues, scope, SyncIssue.serializer(), null,
             restore = { issueRepository.upsert(it.toEntity()) }) { it.vehicleId }
+        pushPhotos(garageId, pulled.photos, scope)
+        downloadMissingPhotos(garageId)
+        downloadMissingVehiclePhotos(garageId)
 
         syncNotificationPrefs(uid)
     }
@@ -142,6 +178,7 @@ class GarageSync(
         val schedules: List<SyncSchedule>,
         val logs: List<SyncLog>,
         val issues: List<SyncIssue>,
+        val photos: List<SyncPhoto>,
     )
 
     private suspend fun <T> pull(garageId: String, collection: String, scope: Scope, serializer: KSerializer<T>): List<T> {
@@ -172,16 +209,28 @@ class GarageSync(
         val localSchedules = scheduleRepository.getAllForSync().associateBy { it.id }
         val localLogs = logRepository.getAllForSync().associateBy { it.id }
         val localIssues = issueRepository.getAllForSync().associateBy { it.id }
+        val localPhotos = photoRepository.getAllForSync().associateBy { it.id }
+        val goneFiles = mutableListOf<String>()
         database.withTransaction {
-            // photoPath isn't synced (display photos stay on the device, Ethan's call), and
-            // toEntity() would null it — the bug that ate vehicle photos under Drive sync.
+            // toEntity() leaves photoPath null (the bug that ate vehicle photos under Drive sync);
+            // the record's photoKey decides it instead. See displayPhotoPath.
             pulled.vehicles.newerThan(localVehicles.mapValues { it.value.updatedAt }).forEach {
-                vehicleRepository.upsert(it.toEntity().copy(photoPath = localVehicles[it.id]?.photoPath))
+                val here = localVehicles[it.id]?.photoPath
+                val path = displayPhotoPath(it, here)
+                if (here != null && here != path) goneFiles += here
+                vehicleRepository.upsert(it.toEntity().copy(photoPath = path))
             }
             pulled.schedules.newerThan(localSchedules.mapValues { it.value.updatedAt }).forEach { scheduleRepository.upsert(it.toEntity()) }
             pulled.logs.newerThan(localLogs.mapValues { it.value.updatedAt }).forEach { logRepository.upsert(it.toEntity()) }
             pulled.issues.newerThan(localIssues.mapValues { it.value.updatedAt }).forEach { issueRepository.upsert(it.toEntity()) }
+            pulled.photos.newerThan(localPhotos.mapValues { it.value.updatedAt }).forEach { remote ->
+                val here = localPhotos[remote.id]
+                val path = here?.filePath ?: photoStore.fileForPhotoId(remote.id).absolutePath
+                if (remote.deleted) goneFiles += path
+                photoRepository.upsert(remote.toEntity(path, here?.driveFileId))
+            }
         }
+        goneFiles.forEach { photoStore.delete(it) }
     }
 
     private fun <T : Syncable> List<T>.newerThan(local: Map<String, Long>): List<T> =
@@ -207,6 +256,8 @@ class GarageSync(
         serializer: KSerializer<T>,
         mask: List<String>?,
         restore: suspend (T) -> Unit,
+        /** Runs before each record is written: a photo's image goes up before its record does. */
+        beforeWrite: suspend (T) -> Unit = {},
         vehicleOf: (T) -> String,
     ) {
         val cursorKey = "push_${garageId}_$collection"
@@ -231,7 +282,7 @@ class GarageSync(
         if (scope is Scope.All) {
             (toSend - edited.toSet()).chunked(BATCH_SIZE).forEach { chunk ->
                 val batch = db.batch()
-                chunk.forEach { record -> batch.set(ref.document(record.id), fieldsOf(record)) }
+                chunk.forEach { record -> beforeWrite(record); batch.set(ref.document(record.id), fieldsOf(record)) }
                 batch.commit().await()
             }
         }
@@ -241,6 +292,7 @@ class GarageSync(
         // here instead: the same rule the pull uses.
         edited.forEach { record ->
             val doc = ref.document(record.id)
+            beforeWrite(record)
             try {
                 val newerThere = db.runTransaction { tx ->
                     val there = tx.get(doc)
@@ -250,7 +302,9 @@ class GarageSync(
                         mask != null -> tx.update(doc, fieldsOf(record).filterKeys { it in mask || it == SERVER_UPDATED_AT })
                         // Their vehicles' sort order is their own phone's business, and a vehicle
                         // is only ever deleted by an admin.
-                        scope is Scope.Vehicles && collection == GarageCloud.VEHICLES -> tx.update(doc, fieldsOf(record) - "sortOrder" - "deleted")
+                        // Display photos are set from an admin's phone.
+                        scope is Scope.Vehicles && collection == GarageCloud.VEHICLES ->
+                            tx.update(doc, fieldsOf(record) - "sortOrder" - "deleted" - "photoKey")
                         else -> tx.set(doc, fieldsOf(record))
                     }
                     null
@@ -267,6 +321,104 @@ class GarageSync(
         }
         // Everything considered this run is now either in the garage or came from it.
         changed.maxOfOrNull { it.updatedAt }?.let { prefs.edit { putLong(cursorKey, it) } }
+    }
+
+    /**
+     * Attachment photos (build step 5). The record goes through [push] like a log's, and each live
+     * photo's image goes up to Cloud Storage just before its record, so a record in the garage
+     * always has its image there. A photo whose image isn't on this phone isn't sent.
+     */
+    private suspend fun pushPhotos(garageId: String, justPulled: List<SyncPhoto>, scope: Scope) {
+        val logVehicles = logRepository.getAllForSync().associate { it.id to it.vehicleId }
+        val issueVehicles = issueRepository.getAllForSync().associate { it.id to it.vehicleId }
+        val photos = photoRepository.getAllForSync().associateBy { it.id }
+        val local = photos.values.mapNotNull { photo ->
+            val vehicleId = when (photo.ownerType) {
+                PhotoOwnerType.LOG.name -> logVehicles[photo.ownerId]
+                PhotoOwnerType.ISSUE.name -> issueVehicles[photo.ownerId]
+                else -> null
+            } ?: return@mapNotNull null
+            if (!photo.deleted && !File(photo.filePath).exists()) return@mapNotNull null
+            photo.toSync(vehicleId)
+        }
+        push(
+            garageId, GarageCloud.PHOTOS, local, justPulled, scope, SyncPhoto.serializer(), null,
+            restore = { remote ->
+                val here = photos[remote.id]
+                photoRepository.upsert(remote.toEntity(here?.filePath ?: photoStore.fileForPhotoId(remote.id).absolutePath, here?.driveFileId))
+            },
+            beforeWrite = { photo ->
+                if (!photo.deleted) {
+                    imageRef(garageId, photo.id)
+                        .putFile(Uri.fromFile(File(photos.getValue(photo.id).filePath)), storageMetadata { contentType = "image/jpeg" })
+                        .await()
+                }
+            },
+        ) { it.vehicleId }
+    }
+
+    /**
+     * Photos whose record came from the garage but whose image isn't on this phone yet. One that
+     * fails is tried again next sync rather than failing the whole sync.
+     */
+    private suspend fun downloadMissingPhotos(garageId: String) {
+        photoRepository.getAllForSync().filter { !it.deleted && !File(it.filePath).exists() }.forEach { photo ->
+            val dest = photoStore.fileForPhotoId(photo.id)
+            try {
+                imageRef(garageId, photo.id).getFile(dest).await()
+                if (photo.filePath != dest.absolutePath) photoRepository.upsert(photo.copy(filePath = dest.absolutePath))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("GarageSync", "photo ${photo.id} not downloaded: ${(e as? StorageException)?.errorCode ?: e.message}")
+                dest.delete()
+            }
+        }
+    }
+
+    private fun imageRef(garageId: String, photoId: String) = storage.reference.child("garages/$garageId/photos/$photoId.jpg")
+
+    /**
+     * Where a vehicle's display photo lives on this phone once [remote] is applied. [here] is this
+     * phone's current one. A record from before photos were shared (null photoKey) leaves it alone;
+     * "" means the garage has none. Otherwise it's the key's file, which
+     * [downloadMissingVehiclePhotos] fetches if it isn't here yet.
+     */
+    private fun displayPhotoPath(remote: SyncVehicle, here: String?): String? = when (val key = remote.photoKey) {
+        null -> here
+        "" -> null
+        else -> photoStore.fileForPhotoId(key).absolutePath
+    }
+
+    private fun vehicleImageRef(garageId: String, vehicleId: String, key: String) =
+        storage.reference.child("garages/$garageId/vehicles/$vehicleId/$key.jpg")
+
+    /** Uploads a display photo unless the garage already has it (a photo's key never changes). */
+    private suspend fun uploadVehiclePhoto(garageId: String, vehicle: SyncVehicle, file: File) {
+        if (!file.exists()) return
+        val ref = vehicleImageRef(garageId, vehicle.id, vehicle.photoKey ?: return)
+        try {
+            ref.metadata.await()
+            return
+        } catch (e: StorageException) {
+            if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e
+        }
+        ref.putFile(Uri.fromFile(file), storageMetadata { contentType = "image/jpeg" }).await()
+    }
+
+    /** Display photos the garage named that aren't on this phone yet. A failure waits for next sync. */
+    private suspend fun downloadMissingVehiclePhotos(garageId: String) {
+        vehicleRepository.getAllForSync().filter { !it.deleted && it.photoPath != null && !File(it.photoPath).exists() }.forEach { vehicle ->
+            val dest = File(vehicle.photoPath!!)
+            try {
+                vehicleImageRef(garageId, vehicle.id, dest.nameWithoutExtension).getFile(dest).await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("GarageSync", "vehicle photo ${vehicle.id} not downloaded: ${(e as? StorageException)?.errorCode ?: e.message}")
+                dest.delete()
+            }
+        }
     }
 
     /** Reminder settings are per person, not per garage: users/{uid}/private/notificationPrefs. */

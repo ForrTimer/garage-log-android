@@ -310,6 +310,7 @@ class RecordsViewModel(private val locator: ServiceLocator) : ViewModel() {
                 filePath = path,
                 addedDate = todayIso(),
                 updatedAt = System.currentTimeMillis(),
+                createdBy = locator.garageCloud.currentUid,
             ),
         )
         requestSync()

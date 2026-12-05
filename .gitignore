@@ -25,3 +25,8 @@ app/google-services.json
 /keystore.properties
 *.jks
 *.keystore
+
+# Server functions: dependencies, and Bob's account-specific ids (copied from managed-agents/ids.env)
+functions/node_modules/
+functions/.env
+firebase-debug.log

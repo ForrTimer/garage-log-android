@@ -51,6 +51,8 @@ android {
         buildConfigField("String", "BOB_ENVIRONMENT_ID", "\"${bobId("BOB_ENVIRONMENT_ID")}\"")
         buildConfigField("String", "BOB_NOTES_STORE_ID", "\"${bobId("BOB_MEMORY_STORE_ID")}\"")
         buildConfigField("String", "BOB_DATA_STORE_ID", "\"${bobId("BOB_DATA_STORE_ID")}\"")
+        // The garage's Bob server (functions/index.js, build step 6), used while in a shared garage.
+        buildConfigField("String", "BOB_PROXY_URL", "\"https://us-central1-garage-log-1d7b1.cloudfunctions.net/bob\"")
     }
 
     signingConfigs {
@@ -105,6 +107,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.storage)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)

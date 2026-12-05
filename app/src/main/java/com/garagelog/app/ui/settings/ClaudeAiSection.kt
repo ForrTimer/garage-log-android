@@ -31,13 +31,15 @@ import com.garagelog.app.ui.components.GarageCard
 @Composable
 fun ClaudeAiSection(modifier: Modifier = Modifier, bob: BobViewModel = viewModel(factory = BobViewModel.Factory)) {
     val hasKey by bob.hasApiKey.collectAsStateWithLifecycle()
+    val inGarage by bob.inGarage.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf("") }
     var confirmingRemove by remember { mutableStateOf(false) }
 
     if (confirmingRemove) {
         ConfirmDialog(
             title = "Remove API key?",
-            message = "Diagnoses and chats already saved stay on this device, but you won't be able to run new ones until you add a key again.",
+            message = if (inGarage) "$ASSISTANT_NAME keeps working through the garage's server. Only this phone's copy of the key is removed."
+            else "Diagnoses and chats already saved stay on this device, but you won't be able to run new ones until you add a key again.",
             confirmLabel = "Remove",
             onConfirm = { bob.clearApiKey() },
             onDismiss = { confirmingRemove = false },
@@ -47,7 +49,26 @@ fun ClaudeAiSection(modifier: Modifier = Modifier, bob: BobViewModel = viewModel
     GarageCard(modifier = modifier) {
         Text(ASSISTANT_NAME, style = MaterialTheme.typography.titleMedium)
 
-        if (hasKey) {
+        if (inGarage) {
+            Text(
+                "Runs on your shared garage's server, which holds the garage's Claude key. No key is needed on this phone. " +
+                    "Diagnose issues from the Issues tab, or ask about a vehicle from its card on Home.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (hasKey) {
+                Text(
+                    "This phone still has its own key saved (${bob.apiKeyHint() ?: ""}). It isn't used while you're in the garage, so you can remove it.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                OutlinedButton(onClick = { confirmingRemove = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text("Remove key from this phone")
+                }
+            }
+        } else if (hasKey) {
             Text(
                 "Connected with key ${bob.apiKeyHint() ?: ""}. Diagnose issues from the Issues tab, " +
                     "or ask about a vehicle from its card on Home.",

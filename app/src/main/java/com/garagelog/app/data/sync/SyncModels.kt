@@ -4,8 +4,10 @@ import com.garagelog.app.data.entity.IssueEntity
 import com.garagelog.app.data.entity.LogEntryEntity
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.data.entity.NotificationPrefsEntity
+import com.garagelog.app.data.entity.PhotoEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import kotlinx.serialization.Serializable
+import java.io.File
 
 /**
  * The single JSON snapshot pushed to/pulled from Drive's appDataFolder. Deliberately separate
@@ -91,6 +93,13 @@ data class SyncVehicle(
     val displacementL: Double? = null,
     val fuelType: String = "",
     val aspiration: String = "",
+    /**
+     * Shared garage only: which picture is the vehicle's display photo, as the name of its image in
+     * Cloud Storage (garages/{g}/vehicles/{id}/{photoKey}.jpg). "" means no photo. null means the
+     * record was written before vehicle photos were shared, so it says nothing about the photo and
+     * each phone keeps its own.
+     */
+    val photoKey: String? = null,
     override val updatedAt: Long,
     override val deleted: Boolean,
 ) : Syncable
@@ -158,6 +167,8 @@ fun VehicleEntity.toSync() = SyncVehicle(
     trim = trim, bodyStyle = bodyStyle, cabStyle = cabStyle, bedLength = bedLength,
     transmissionType = transmissionType, transmissionSpeeds = transmissionSpeeds, cylinders = cylinders,
     displacementL = displacementL, fuelType = fuelType, aspiration = aspiration,
+    // A display photo's file is named by a fresh id when it's picked, so its name is its key.
+    photoKey = photoPath?.let { File(it).nameWithoutExtension }.orEmpty(),
 )
 
 fun SyncVehicle.toEntity() = VehicleEntity(
@@ -224,3 +235,31 @@ fun <T : Syncable> mergeById(local: List<T>, remote: List<T>): List<T> {
     }
     return byId.values.toList()
 }
+
+/**
+ * An attachment photo's record in the shared garage (build step 5). The image itself is in Cloud
+ * Storage at garages/{g}/photos/{id}.jpg; [vehicleId] is the vehicle of the log or issue it's
+ * attached to, which is what firestore.rules and a Standard member's pulls go by.
+ */
+@Serializable
+data class SyncPhoto(
+    override val id: String,
+    val ownerType: String,
+    val ownerId: String,
+    val vehicleId: String,
+    val addedDate: String,
+    val createdBy: String = "",
+    override val updatedAt: Long,
+    override val deleted: Boolean,
+) : Syncable
+
+fun PhotoEntity.toSync(vehicleId: String) = SyncPhoto(
+    id = id, ownerType = ownerType, ownerId = ownerId, vehicleId = vehicleId, addedDate = addedDate,
+    createdBy = createdBy, updatedAt = updatedAt, deleted = deleted,
+)
+
+/** [filePath] is where the image is (or will be, once downloaded) on this phone. */
+fun SyncPhoto.toEntity(filePath: String, driveFileId: String?) = PhotoEntity(
+    id = id, ownerType = ownerType, ownerId = ownerId, filePath = filePath, addedDate = addedDate,
+    driveFileId = driveFileId, updatedAt = updatedAt, deleted = deleted, createdBy = createdBy,
+)

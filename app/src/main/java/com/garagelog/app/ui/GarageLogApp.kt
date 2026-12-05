@@ -140,7 +140,8 @@ fun GarageLogApp(shell: GarageLogViewModel) {
     val syncStatus by shell.syncStatus.collectAsStateWithLifecycle()
     val diagnoses by bob.diagnoses.collectAsStateWithLifecycle()
     val chatMessages by bob.chatMessages.collectAsStateWithLifecycle()
-    val hasApiKey by bob.hasApiKey.collectAsStateWithLifecycle()
+    // "Has a key" for these screens means Bob can be asked: the garage server counts too.
+    val hasApiKey by bob.bobReady.collectAsStateWithLifecycle()
     val access by shell.access.collectAsStateWithLifecycle()
     val onboarding by shell.onboarding.collectAsStateWithLifecycle()
     var activeSheet by remember { mutableStateOf<Sheet>(Sheet.None) }

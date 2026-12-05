@@ -5,6 +5,8 @@ import androidx.glance.appwidget.updateAll
 import androidx.room.Room
 import androidx.work.WorkManager
 import com.garagelog.app.data.ai.AiKeyStore
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import com.garagelog.app.data.ai.AiRepository
 import com.garagelog.app.data.ai.AiRunHolder
 import com.garagelog.app.data.ai.AiWorker
@@ -22,6 +24,7 @@ import com.garagelog.app.data.db.MIGRATION_10_11
 import com.garagelog.app.data.db.MIGRATION_11_12
 import com.garagelog.app.data.db.MIGRATION_12_13
 import com.garagelog.app.data.db.MIGRATION_13_14
+import com.garagelog.app.data.db.MIGRATION_14_15
 import com.garagelog.app.data.db.MIGRATION_1_2
 import com.garagelog.app.data.db.MIGRATION_2_3
 import com.garagelog.app.data.db.MIGRATION_3_4
@@ -70,7 +73,7 @@ class ServiceLocator(context: Context) {
         AppDatabase.DATABASE_NAME,
     ).addMigrations(
         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
     ).build()
 
     val vehicleRepository: VehicleRepository = RoomVehicleRepository(database.vehicleDao())
@@ -98,7 +101,12 @@ class ServiceLocator(context: Context) {
 
     val aiKeyStore = AiKeyStore(appContext)
     val aiRunHolder = AiRunHolder()
-    private val managedAgentsApi = ManagedAgentsApi(aiKeyStore, ManagedAgentsApi.withTimeouts(httpClient))
+    private val managedAgentsApi = ManagedAgentsApi(
+        keyStore = aiKeyStore,
+        viaGarage = { garageCloud.membership.value.garageId != null },
+        idToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token },
+        httpClient = ManagedAgentsApi.withTimeouts(httpClient),
+    )
     val aiRepository = AiRepository(
         bob = BobAgent(appContext, managedAgentsApi, aiRunHolder),
         mirror = GarageMirror(
@@ -108,6 +116,7 @@ class ServiceLocator(context: Context) {
             logRepository = logRepository,
             issueRepository = issueRepository,
             scheduleRepository = scheduleRepository,
+            partialView = { garageCloud.membership.value.isStandard },
         ),
         diagnosisDao = database.aiDiagnosisDao(),
         chatDao = database.aiChatDao(),
@@ -149,6 +158,8 @@ class ServiceLocator(context: Context) {
         logRepository = logRepository,
         issueRepository = issueRepository,
         scheduleRepository = scheduleRepository,
+        photoRepository = photoRepository,
+        photoStore = photoStore,
         notificationPrefsRepository = notificationPrefsRepository,
         onNotificationPrefsPulled = { MileageReminderScheduler.reschedule(appContext, it) },
     )

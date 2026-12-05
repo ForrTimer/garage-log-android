@@ -44,7 +44,7 @@ fun HowToDialog(
     bob: BobViewModel = viewModel(factory = BobViewModel.Factory),
 ) {
     val uriHandler = LocalUriHandler.current
-    val hasKey by bob.hasApiKey.collectAsStateWithLifecycle()
+    val hasKey by bob.bobReady.collectAsStateWithLifecycle()
     val runs by bob.runs.collectAsStateWithLifecycle()
     val run = runs[howToKey(vehicle.id, task)]
     var video by remember(vehicle.id, task) { mutableStateOf<HowToVideo?>(null) }

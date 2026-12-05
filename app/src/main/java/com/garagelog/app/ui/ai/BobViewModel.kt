@@ -18,6 +18,8 @@ import com.garagelog.app.di.ServiceLocator
 import com.garagelog.app.ui.locator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,6 +34,15 @@ class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
     val runs: StateFlow<Map<String, AiRunState>> = locator.aiRunHolder.runs
 
     val hasApiKey: StateFlow<Boolean> = locator.aiKeyStore.hasKey
+
+    /** In a shared garage, Bob runs on the garage's server and needs no key on this phone. */
+    val inGarage: StateFlow<Boolean> = locator.garageCloud.membership
+        .map { it.garageId != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, locator.garageCloud.membership.value.garageId != null)
+
+    /** Whether Bob can be asked anything from this phone: the garage server, or a key of its own. */
+    val bobReady: StateFlow<Boolean> = combine(hasApiKey, inGarage) { key, garage -> key || garage }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, hasApiKey.value || inGarage.value)
 
     val diagnoses: StateFlow<Map<String, AiDiagnosisEntity>> =
         locator.aiRepository.observeDiagnoses()

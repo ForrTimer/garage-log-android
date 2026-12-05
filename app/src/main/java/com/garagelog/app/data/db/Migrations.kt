@@ -205,3 +205,13 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         db.execSQL("ALTER TABLE maintenance_schedules ADD COLUMN severeIntervalMonths INTEGER")
     }
 }
+
+/**
+ * Photos sync through the shared garage (build step 5), where the rules need to know who added
+ * each one. Existing photos start blank; the first garage sync stamps them as this phone's.
+ */
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE photos ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
+    }
+}

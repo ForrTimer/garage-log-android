@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Garage photos (build step 5), with access following Firestore (see firestore.rules):
+//  - garages/{g}/photos/{id}.jpg: log and issue photos, one per record in garages/{g}/photos.
+//    Whoever can see the record's vehicle can see the picture. The app uploads the image just
+//    before it writes the record, so a brand-new photo has no record yet: writing then needs only
+//    garage membership; once the record exists, only someone who can see its vehicle can replace it.
+//  - garages/{g}/vehicles/{vehicleId}/{key}.jpg: a vehicle's display photo. Members who can see
+//    the vehicle can see it; only admins set it.
+// Images are never deleted from here (a deleted photo's record is tombstoned), so nobody may delete.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function memberDoc(g) { return /databases/(default)/documents/garages/$(g)/members/$(request.auth.uid); }
+    function photoDoc(g, id) { return /databases/(default)/documents/garages/$(g)/photos/$(id); }
+    function isMember(g) { return request.auth != null && firestore.exists(memberDoc(g)); }
+    function isAdmin(g) { return isMember(g) && firestore.get(memberDoc(g)).data.role == 'admin'; }
+    function canSee(g, vehicleId) {
+      let me = firestore.get(memberDoc(g)).data;
+      return me.role == 'admin' || vehicleId in me.get('vehicleIds', []);
+    }
+    function canSeePhoto(g, id) {
+      return isMember(g) && firestore.exists(photoDoc(g, id))
+        && canSee(g, firestore.get(photoDoc(g, id)).data.vehicleId);
+    }
+    function isImage() {
+      return request.resource.size < 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+    }
+
+    match /garages/{g}/photos/{file} {
+      allow read: if file.matches('[^/]+[.]jpg') && canSeePhoto(g, file.split('[.]')[0]);
+      allow create, update: if file.matches('[^/]+[.]jpg')
+        && isMember(g)
+        && isImage()
+        && (!firestore.exists(photoDoc(g, file.split('[.]')[0])) || canSeePhoto(g, file.split('[.]')[0]));
+      allow delete: if false;
+    }
+
+    match /garages/{g}/vehicles/{vehicleId}/{file} {
+      allow read: if file.matches('[^/]+[.]jpg') && isMember(g) && canSee(g, vehicleId);
+      allow create, update: if file.matches('[^/]+[.]jpg') && isAdmin(g) && isImage();
+      allow delete: if false;
+    }
+  }
+}

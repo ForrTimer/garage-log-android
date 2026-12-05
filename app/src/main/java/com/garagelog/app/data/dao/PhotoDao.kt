@@ -43,6 +43,10 @@ interface PhotoDao {
     )
     suspend fun softDeleteForVehicle(vehicleId: String, updatedAt: Long)
 
+    /** Before shared garages every photo here was added on this phone, so it's this person's. */
+    @Query("UPDATE photos SET createdBy = :uid WHERE createdBy = ''")
+    suspend fun stampUnowned(uid: String)
+
     @Query("DELETE FROM photos")
     suspend fun deleteAll()
 }

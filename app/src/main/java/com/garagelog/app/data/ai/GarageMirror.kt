@@ -36,12 +36,19 @@ class GarageMirror(
     private val logRepository: LogRepository,
     private val issueRepository: IssueRepository,
     private val scheduleRepository: ScheduleRepository,
+    /**
+     * A Standard member's phone only has their vehicles, so it updates just those folders: it
+     * leaves the index and everyone else's vehicles to an admin's phone (the garage server
+     * refuses those writes from a Standard member anyway).
+     */
+    private val partialView: () -> Boolean = { false },
 ) {
     /** A diagnosis and a chat can start together; one sync at a time keeps them from racing. */
     private val lock = Mutex()
 
     suspend fun sync() = lock.withLock {
-        val desired = render()
+        val partial = partialView()
+        val desired = render().let { files -> if (partial) files - INDEX else files }
         val remote = api.listMemories(storeId).associateBy { it.path }
         for ((path, content) in desired) {
             val existing = remote[path]
@@ -51,6 +58,7 @@ class GarageMirror(
             }
         }
         // A deleted vehicle, or a year whose last entry was removed.
+        if (partial) return@withLock // removing files is left to an admin's phone
         remote.values.filter { it.path !in desired }.forEach { api.deleteMemory(storeId, it.id) }
     }
 
@@ -65,7 +73,7 @@ class GarageMirror(
         val schedules = scheduleRepository.getAll().groupBy { it.vehicleId }
 
         val files = LinkedHashMap<String, String>()
-        files["/index.md"] = buildString {
+        files[INDEX] = buildString {
             appendLine("# Vehicles (records as of ${todayIso()})")
             appendLine()
             vehicles.forEach { appendLine("- ${GarageContext.identity(it)} — vehicles/${slugs.getValue(it.id)}/") }
@@ -161,6 +169,8 @@ class GarageMirror(
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     companion object {
+        private const val INDEX = "/index.md"
+
         /**
          * Nickname in lowercase, hyphens for anything else — the same naming Bob's own notes use
          * (vehicles/blue-tuna.md). Two vehicles with the same nickname get -2, -3 in sort order.

@@ -15,12 +15,25 @@ class ClaudeException(
     val status: Int? = null,
     /** The message is Bob's own reply (he declined to do it), not a failure — shown as his words. */
     val fromAssistant: Boolean = false,
+    /** Went through the shared garage's server, so a key problem is the garage's key, not this phone's. */
+    val viaGarage: Boolean = false,
 ) : Exception(message) {
     /**
      * Phrased for a person looking at their truck, not a stack trace, and saying what to do. The
      * key problems name the Claude Console, since none of them can be fixed inside the app.
      */
     val userMessage: String
+        get() = when {
+            viaGarage && kind in GARAGE_KEY_KINDS -> when (kind) {
+                ClaudeErrorKind.Billing -> "The garage's Claude account is out of credit. A garage admin needs to add credit " +
+                    "in the Claude Console (Settings → Billing), then try again."
+                else -> "The garage's Claude key was turned down. It has probably expired, been deleted, or come from a " +
+                    "different Claude Console workspace than $ASSISTANT_NAME. A garage admin needs to set a new one on the server."
+            }
+            else -> byKind
+        }
+
+    private val byKind: String
         get() = when (kind) {
             ClaudeErrorKind.NoApiKey -> "No API key set. Add one in Settings → $ASSISTANT_NAME."
             ClaudeErrorKind.Auth -> "Your API key was turned down. It has probably expired or been deleted. " +
@@ -39,6 +52,8 @@ class ClaudeException(
         }
 
     companion object {
+        private val GARAGE_KEY_KINDS = setOf(ClaudeErrorKind.Auth, ClaudeErrorKind.Billing, ClaudeErrorKind.Permission, ClaudeErrorKind.AgentNotFound)
+
         /**
          * Sorts an API error into a kind, from whatever is known: the HTTP status (absent for a
          * `session.error` event), the error's `type`, and its message. Running out of credit can

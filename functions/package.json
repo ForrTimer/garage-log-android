@@ -1,0 +1,11 @@
+{
+  "name": "garage-log-functions",
+  "private": true,
+  "description": "Garage Log server functions: the Bob proxy (build step 6).",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.3.0"
+  }
+}
