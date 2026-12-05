@@ -13,20 +13,22 @@ Already done for you:
   Bob's current memory and gets Plus free, for good.
 - The live Firestore and Storage rules were checked: they match the repo, so deploying overwrites
   nothing someone changed in the console.
+- **The server is deployed (December 5):** the new Bob server, the purchase checker, the Play
+  notification listener, the member counter and the new rules are live. Plus is still off, so every
+  garage behaves as it does today.
+- Google's Play notifier has permission to post to the `play-billing` topic (needed for step 3e).
 
-## 1. Deploy the server (5 minutes)
+## 1. Check Bob still answers (2 minutes)
 
-Open PowerShell in the project folder (`C:\Users\forre\AndroidStudioProjects\garage-log-android`) and run:
+Open Garage Log on your phone and ask Bob something: it should answer as before. If it doesn't,
+tell Claude.
+
+If you ever need to deploy again yourself, open PowerShell in the project folder
+(`C:\Users\forre\AndroidStudioProjects\garage-log-android`) and run:
 
 ```powershell
 firebase deploy --only functions,firestore:rules,storage --project garage-log-1d7b1
 ```
-
-It uploads the new Bob server, the purchase checker, the Play notification listener and the member
-counter, and the new security rules. Plus is still off, so every garage behaves as it does today.
-
-It worked if the last line says **Deploy complete!** Then open Garage Log on your phone and ask Bob
-something: it should answer as before.
 
 If it asks "Would you like to proceed with deletion?" answer **N**: no function should be deleted.
 
@@ -83,11 +85,8 @@ subscriptions**. **Invite user**. It can take up to a day before purchase checks
 developer notifications**, Topic name: `projects/garage-log-1d7b1/topics/play-billing`. Tick
 **Subscriptions, voided purchases and all one-time products**. **Save**.
 
-Before that will save, Google's notifier needs permission to post to the topic (step 1 created it).
-Tell Claude "give Play permission on the play-billing topic" and it can do it in the Cloud console, or:
-Google Cloud console → **Pub/Sub → Topics → play-billing → Permissions → Add principal**:
-`google-play-developer-notifications@system.gserviceaccount.com`, role **Pub/Sub Publisher**. Then
-click **Send test notification** in Play Console.
+Google's notifier already has permission to post to that topic. After saving, click **Send test
+notification** in Play Console.
 
 **3f. License testers.** **Settings → License testing**: add your and Jamie's Gmail addresses.
 Testers' purchases are free, and renewals happen every few minutes, so you can watch a whole
