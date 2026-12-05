@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +56,8 @@ fun AiChatScreen(
     onStop: () -> Unit,
     onClear: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** The screen's first-time tip. It scrolls with the chat, so on a short screen it can't squeeze the chat out. */
+    tip: (@Composable () -> Unit)? = null,
 ) {
     val runs by runsFlow.collectAsStateWithLifecycle()
     val stream = runs[runKey] ?: AiRunState()
@@ -67,9 +70,11 @@ fun AiChatScreen(
     val followLatest by rememberFollowLatest(listState, listState.interactionSource)
     LaunchedEffect(messages.size, stream.partialText, stream.running) {
         if (!followLatest) return@LaunchedEffect
+        // Nothing to follow yet: stay at the top, where the tip and the empty state are.
+        if (messages.isEmpty() && !stream.running) return@LaunchedEffect
         // To the end of the newest row (the list clamps the oversized offset), not its top: following
         // the top meant scrolling back down to the bottom snapped to the start of a long answer.
-        val lastIndex = messages.size // +1 for the streaming/error row when present
+        val lastIndex = messages.size + (if (tip != null) 1 else 0) // +1 for the streaming/error row when present
         listState.scrollToItem(lastIndex, scrollOffset = 100_000)
     }
 
@@ -102,10 +107,12 @@ fun AiChatScreen(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            // Clipped so a short screen (small phone, large text) never draws the list over the header.
+            modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (tip != null) item(key = "tip") { tip() }
             if (messages.isEmpty() && !stream.running) {
                 item {
                     EmptyState(
@@ -114,7 +121,7 @@ fun AiChatScreen(
                                 "noise might be, whether a service is worth doing. $ASSISTANT_NAME can see this " +
                                 "vehicle's full service history."
                         } else {
-                            "Add an Anthropic API key to start asking questions about your vehicles."
+                            "$ASSISTANT_NAME comes with Garage Log Plus, through a shared garage. Settings shows how to start it."
                         },
                         icon = Icons.Filled.AutoAwesome,
                     )

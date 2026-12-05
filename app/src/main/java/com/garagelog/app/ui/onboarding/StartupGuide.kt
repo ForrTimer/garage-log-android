@@ -190,10 +190,14 @@ fun Tip.text(): String = when (this) {
 
 /** A screen's one-time tip, above its content until "Got it". */
 @Composable
-fun FirstTimeTip(tip: Tip, onDismiss: () -> Unit) {
+fun FirstTimeTip(
+    tip: Tip,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier.padding(start = GarageDimens.screenHorizontal, end = GarageDimens.screenHorizontal, top = 12.dp),
+) {
     GarageCard(
         accentColor = garageColors.info,
-        modifier = Modifier.padding(start = GarageDimens.screenHorizontal, end = GarageDimens.screenHorizontal, top = 12.dp),
+        modifier = modifier,
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = garageColors.info, modifier = Modifier.size(20.dp))

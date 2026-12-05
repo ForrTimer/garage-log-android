@@ -97,8 +97,8 @@ fun AiDiagnosisScreen(
                 !hasApiKey -> GarageCard(modifier = Modifier.padding(vertical = 8.dp)) {
                     Text("$ASSISTANT_NAME isn't set up yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Add an Anthropic API key to have $ASSISTANT_NAME work through this issue using this " +
-                            "vehicle's service history and research whether it's a known problem.",
+                        "With Garage Log Plus, $ASSISTANT_NAME works through this issue using this vehicle's " +
+                            "service history and researches whether it's a known problem. Settings shows how to start it.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
                     )

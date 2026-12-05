@@ -433,7 +433,8 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                     AppTab.Trends -> Tip.Trends
                 }
             }?.takeIf { onboarding.ready && !onboarding.showIntro && it !in onboarding.seenTips }
-            tip?.let { FirstTimeTip(it, onDismiss = { shell.dismissTip(it) }) }
+            // Ask Bob shows its tip inside the chat list instead (AiChatScreen), so it scrolls away.
+            if (subScreen !is SubScreen.Chat) tip?.let { FirstTimeTip(it, onDismiss = { shell.dismissTip(it) }) }
             when {
                 reorderMode -> VehicleReorderScreen(
                     vehicles = uiState.vehicles,
@@ -499,6 +500,7 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                             onStop = { bob.cancelChat(vehicle.id, issueId) },
                             onClear = { bob.clearChat(vehicle.id, issueId) },
                             onOpenSettings = shell::openSettings,
+                            tip = tip?.let { t -> { FirstTimeTip(t, onDismiss = { shell.dismissTip(t) }, modifier = Modifier.padding(bottom = 8.dp)) } },
                         )
                     }
                 }

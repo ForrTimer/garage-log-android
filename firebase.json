@@ -1,6 +1,19 @@
 {
   "functions": [
-    { "source": "functions", "codebase": "default", "ignore": ["node_modules", ".git", "*.log"] }
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.log"
+      ]
+    }
   ],
-  "storage": { "rules": "firebase/storage.rules" }
+  "storage": {
+    "rules": "firebase/storage.rules"
+  },
+  "firestore": {
+    "rules": "firebase/firestore.rules"
+  }
 }
