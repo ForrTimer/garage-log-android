@@ -15,7 +15,13 @@ rules_version = '2';
 //                editSchedules      (default false) add, edit and delete schedules
 //                editVehicles       (default false) edit vehicle details (never add or delete)
 //
-// Nothing is ever hard-deleted from the app; a delete is an update setting `deleted`.
+// Records are never hard-deleted in everyday use; a delete is an update setting `deleted`. The one
+// exception is Delete account (AccountDeleter.kt), which may:
+//   - delete users/{uid} and everything under it (the person's own data);
+//   - take the person out of any garage (their own member doc);
+//   - hand an owned garage to another admin (the owner changes createdBy, then leaves);
+//   - hard-delete an owned garage nobody else is in: its records, invites, the garage doc, and then
+//     the owner's member doc, which may go once the garage doc is gone.
 // Paste into Firebase console -> Firestore -> Rules, or deploy with the Firebase CLI.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -27,7 +33,13 @@ service cloud.firestore {
     function emailVerified() { return request.auth.token.get('email_verified', false) == true; }
     function myEmail() { return emailVerified() ? request.auth.token.email.lower() : ''; }
 
-    function garage(g) { return get(/databases/$(database)/documents/garages/$(g)).data; }
+    function garagePath(g) { return /databases/$(database)/documents/garages/$(g); }
+    function garage(g) { return get(garagePath(g)).data; }
+    // Account deletion only: the owner may wipe a garage when nobody else is in it.
+    // memberCount is kept by the countMembers function (missing on garages from before it).
+    function ownsEmptyGarage(g) {
+      return isAdmin(g) && garage(g).createdBy == uid() && garage(g).get('memberCount', 0) <= 1;
+    }
     function memberPath(g) { return /databases/$(database)/documents/garages/$(g)/members/$(uid()); }
     function isMember(g) { return signedIn() && exists(memberPath(g)); }
     function me(g) { return get(memberPath(g)).data; }
@@ -101,8 +113,14 @@ service cloud.firestore {
       allow read: if isMember(g);
       allow create: if signedIn() && request.resource.data.createdBy == uid()
         && !('memberCount' in request.resource.data);
-      allow update: if isAdmin(g) && request.resource.data.createdBy == resource.data.createdBy
-        && keeps(['memberCount']);
+      // createdBy is fixed, except that the owner may hand the garage to another admin
+      // (Delete account does this so a shared garage outlives its owner's account).
+      allow update: if isAdmin(g) && keeps(['memberCount'])
+        && (request.resource.data.createdBy == resource.data.createdBy
+            || (resource.data.createdBy == uid()
+                && get(/databases/$(database)/documents/garages/$(g)/members/$(request.resource.data.createdBy)).data.role == 'admin'));
+      allow delete: if signedIn() && resource.data.createdBy == uid()
+        && resource.data.get('memberCount', 0) <= 1;
 
       // This month's Bob spend, for the usage meter. Written by the Bob proxy only.
       match /usage/{month} {
@@ -128,8 +146,10 @@ service cloud.firestore {
         // The creator can't be demoted or removed, so a garage always keeps its owner.
         allow update: if isAdmin(g)
           && (memberId != garage(g).createdBy || request.resource.data.role == 'admin');
-        allow delete: if memberId != garage(g).createdBy
-          && (isAdmin(g) || (signedIn() && memberId == uid()));
+        // ...until the owner deletes the whole garage: then their own doc is the last thing to go.
+        allow delete: if (signedIn() && memberId == uid() && !exists(garagePath(g)))
+          || (memberId != garage(g).createdBy
+              && (isAdmin(g) || (signedIn() && memberId == uid())));
       }
 
       match /vehicles/{vehicleId} {
@@ -139,6 +159,7 @@ service cloud.firestore {
           || (canSee(g, vehicleId)
               && (onlyChanges(['miles', 'milesDate', 'updatedAt', 'serverUpdatedAt'])
                   || (allowed(g, 'editVehicles', false) && keeps(['deleted', 'sortOrder']))));
+        allow delete: if ownsEmptyGarage(g);
       }
 
       match /schedules/{id} {
@@ -149,6 +170,7 @@ service cloud.firestore {
           || (canSee(g, resource.data.vehicleId)
               && (onlyChanges(['lastDoneMileage', 'lastDoneDate', 'updatedAt', 'serverUpdatedAt'])
                   || (allowed(g, 'editSchedules', false) && keeps(['vehicleId']))));
+        allow delete: if ownsEmptyGarage(g);
       }
 
       // Logs, issues and photos all carry vehicleId. A record can't be moved onto a vehicle the
@@ -167,6 +189,7 @@ service cloud.firestore {
               || (request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '')
                   && (resource.data.get('createdBy', '') == uid() || allowed(g, 'editOthersEntries', true))
                   && (!deleting() || allowed(g, 'deleteEntries', false))));
+        allow delete: if kind in ['logs', 'issues', 'photos'] && ownsEmptyGarage(g);
       }
     }
   }

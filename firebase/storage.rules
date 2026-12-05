@@ -7,9 +7,22 @@ rules_version = '2';
 //    garage membership; once the record exists, only someone who can see its vehicle can replace it.
 //  - garages/{g}/vehicles/{vehicleId}/{key}.jpg: a vehicle's display photo. Members who can see
 //    the vehicle can see it; only admins set it.
-// Images are never deleted from here (a deleted photo's record is tombstoned), so nobody may delete.
+// Images are never deleted in everyday use (a deleted photo's record is tombstoned). The one
+// exception: Delete account wipes the online copy of a garage only its owner uses (see
+// firestore.rules), so that owner may list and delete everything under garages/{g}/.
 service firebase.storage {
   match /b/{bucket}/o {
+    function garageDoc(g) { return /databases/(default)/documents/garages/$(g); }
+    function ownsEmptyGarage(g) {
+      return request.auth != null && firestore.exists(garageDoc(g))
+        && firestore.get(garageDoc(g)).data.createdBy == request.auth.uid
+        && firestore.get(garageDoc(g)).data.get('memberCount', 0) <= 1;
+    }
+
+    match /garages/{g}/{path=**} {
+      allow list, delete: if ownsEmptyGarage(g);
+    }
+
     function memberDoc(g) { return /databases/(default)/documents/garages/$(g)/members/$(request.auth.uid); }
     function photoDoc(g, id) { return /databases/(default)/documents/garages/$(g)/photos/$(id); }
     function isMember(g) { return request.auth != null && firestore.exists(memberDoc(g)); }

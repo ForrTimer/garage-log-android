@@ -9,7 +9,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import android.net.Uri
+import com.garagelog.app.data.auth.AccountDeletionPlan
 import com.garagelog.app.data.auth.AccountInfo
+import com.garagelog.app.data.cloud.AccountDeleter
 import com.garagelog.app.data.auth.SignInStep
 import com.garagelog.app.data.sync.SyncFileInfo
 import com.garagelog.app.data.entity.NotificationPrefsEntity
@@ -137,6 +139,44 @@ class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
         messages.post("Stopped syncing to the file. The file itself is still there.")
     }
 
+    // ---- Delete account ----
+
+    private val deleter by lazy { AccountDeleter(locator.authManager, locator.garageCloud) }
+
+    private val _deletion = MutableStateFlow<AccountDeletionState>(AccountDeletionState.Idle)
+    /** The Delete account dialog: closed, checking garages, showing the plan, or deleting. */
+    val deletion: StateFlow<AccountDeletionState> = _deletion
+
+    /** Works out what happens to each garage, then opens the confirm dialog. Deletes nothing. */
+    fun startDeleteAccount() = viewModelScope.launch {
+        if (_deletion.value != AccountDeletionState.Idle) return@launch
+        _deletion.value = AccountDeletionState.Checking
+        deleter.plan()
+            .onSuccess { _deletion.value = AccountDeletionState.Confirm(it) }
+            .onFailure {
+                _deletion.value = AccountDeletionState.Idle
+                messages.post("Couldn't check your garages: ${it.message ?: "try again."}")
+            }
+    }
+
+    fun confirmDeleteAccount(activity: Activity, password: String?) = viewModelScope.launch {
+        val confirm = _deletion.value as? AccountDeletionState.Confirm ?: return@launch
+        _deletion.value = AccountDeletionState.Deleting(confirm.plan)
+        deleter.deleteAccount(activity, password)
+            .onSuccess {
+                _deletion.value = AccountDeletionState.Idle
+                messages.post("Your Garage Log account is deleted. Your records are still on this phone.")
+            }
+            .onFailure {
+                // Every step can be repeated, so the dialog stays open for another try.
+                _deletion.value = AccountDeletionState.Confirm(confirm.plan, error = it.message ?: "Something went wrong. Try again.")
+            }
+    }
+
+    fun cancelDeleteAccount() {
+        if (_deletion.value !is AccountDeletionState.Deleting) _deletion.value = AccountDeletionState.Idle
+    }
+
     fun signOut() = viewModelScope.launch {
         locator.authManager.signOut()
         messages.post("Signed out.")
@@ -171,4 +211,11 @@ class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
     companion object {
         val Factory = viewModelFactory { initializer { AccountViewModel(locator()) } }
     }
+}
+
+sealed interface AccountDeletionState {
+    data object Idle : AccountDeletionState
+    data object Checking : AccountDeletionState
+    data class Confirm(val plan: AccountDeletionPlan, val error: String? = null) : AccountDeletionState
+    data class Deleting(val plan: AccountDeletionPlan) : AccountDeletionState
 }

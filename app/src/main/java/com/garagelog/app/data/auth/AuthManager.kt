@@ -1,5 +1,6 @@
 package com.garagelog.app.data.auth
 
+import android.accounts.Account
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -14,6 +15,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.garagelog.app.BuildConfig
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.Scope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -22,6 +24,7 @@ import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -365,6 +368,61 @@ class AuthManager(context: Context) {
         prefs.edit { remove(KEY_EMAIL) }
     }
 
+    // ---- Account deletion (see AccountDeleter) -------------------------------------------------
+
+    /**
+     * Proves it's still this person before something Firebase treats as sensitive. Firebase wants a
+     * sign-in from the last few minutes; anything older gets Google's picker again, or [password]
+     * for an account without Google. A different Google account than the signed-in one fails.
+     */
+    suspend fun reauthenticate(activity: Activity, password: String?, force: Boolean = false) {
+        val user = auth.currentUser ?: throw AccountException("Sign in first.")
+        val recent = AccountDeletionRules.signedInRecently(user.metadata?.lastSignInTimestamp, System.currentTimeMillis())
+        if (recent && !force) return
+        val info = account.value ?: throw AccountException("Sign in first.")
+        val credential = when {
+            info.hasPassword && !password.isNullOrEmpty() ->
+                EmailAuthProvider.getCredential(user.email ?: throw AccountException("This account has no email."), password)
+            info.hasGoogle -> GoogleAuthProvider.getCredential(pickGoogleAccount(activity).idToken, null)
+            else -> throw AccountException("Enter your password to confirm it's you.")
+        }
+        authCall { user.reauthenticate(credential).await() }
+    }
+
+    /**
+     * Deletes the Firebase user. If Firebase still says the sign-in is too old
+     * (ERROR_REQUIRES_RECENT_LOGIN), confirms once more and tries again.
+     */
+    suspend fun deleteSignedInUser(activity: Activity, password: String?) {
+        val user = auth.currentUser ?: return
+        try {
+            user.delete().await()
+        } catch (e: FirebaseAuthRecentLoginRequiredException) {
+            reauthenticate(activity, password, force = true)
+            authCall { (auth.currentUser ?: return).delete().await() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw friendly(e)
+        }
+        refreshAccount()
+    }
+
+    /** After the account is gone: Drive access is revoked (not just forgotten) and everything signs out. */
+    suspend fun signOutAfterAccountDeletion() {
+        signedInEmail.value?.let { email ->
+            runCatching {
+                authorizationClient.revokeAccess(
+                    RevokeAccessRequest.builder()
+                        .setAccount(Account(email, GOOGLE_ACCOUNT_TYPE))
+                        .setScopes(listOf(Scope(DRIVE_APPDATA_SCOPE)))
+                        .build(),
+                ).await()
+            }
+        }
+        signOut()
+    }
+
     suspend fun signOut() {
         disconnectDrive()
         auth.signOut()
@@ -376,6 +434,7 @@ class AuthManager(context: Context) {
         private const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         private const val PREFS_NAME = "garage_log_auth"
         private const val KEY_EMAIL = "signed_in_email"
+        private const val GOOGLE_ACCOUNT_TYPE = "com.google"
         // Google access tokens last ~1h; refresh a bit early so a sync never starts with one about to expire.
         private const val TOKEN_LIFETIME_MILLIS = 50L * 60L * 1000L
     }

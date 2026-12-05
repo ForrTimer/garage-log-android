@@ -49,6 +49,7 @@ object EmailAuthRules {
             "That sign-in already belongs to a different Garage Log account, so it can't be added to this one."
         "ERROR_PROVIDER_ALREADY_LINKED" -> "That sign-in is already part of your account."
         "ERROR_REQUIRES_RECENT_LOGIN" -> "For your security, sign out and back in, then try that again."
+        "ERROR_USER_MISMATCH" -> "That's a different account from the one you're signed in with. Pick the same one."
         "ERROR_USER_DISABLED" -> "This account has been turned off. Contact support."
         "ERROR_OPERATION_NOT_ALLOWED" ->
             "Email sign-in isn't switched on for Garage Log yet. Use Sign in with Google for now."

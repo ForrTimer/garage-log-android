@@ -5,10 +5,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -245,6 +250,98 @@ private fun SignedInAccount(info: AccountInfo, account: AccountViewModel, busy: 
     }
 
     OutlinedButton(onClick = { account.signOut() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Sign out") }
+
+    val deletion by account.deletion.collectAsStateWithLifecycle()
+    TextButton(
+        onClick = { account.startDeleteAccount() },
+        enabled = deletion == AccountDeletionState.Idle,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            if (deletion == AccountDeletionState.Checking) "Checking your garages…" else "Delete account",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    DeleteAccountDialog(info = info, state = deletion, account = account)
+}
+
+/**
+ * Says exactly what goes and what stays before anything is deleted: the account and its online
+ * data go, each garage's fate is spelled out, and the records on this phone stay.
+ */
+@Composable
+private fun DeleteAccountDialog(info: AccountInfo, state: AccountDeletionState, account: AccountViewModel) {
+    val plan = when (state) {
+        is AccountDeletionState.Confirm -> state.plan
+        is AccountDeletionState.Deleting -> state.plan
+        else -> return
+    }
+    val activity = LocalActivity.current
+    val deleting = state is AccountDeletionState.Deleting
+    val error = (state as? AccountDeletionState.Confirm)?.error
+    // Google accounts confirm with Google's picker; an email-only account needs its password.
+    val needsPassword = info.hasPassword && !info.hasGoogle
+    var password by androidx.compose.runtime.remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!deleting) account.cancelDeleteAccount() },
+        title = { Text(if (plan.canDelete) "Delete your Garage Log account?" else "One thing first") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                val blocked = plan.blockedMessage()
+                if (blocked != null) {
+                    Text(blocked, style = MaterialTheme.typography.bodyMedium)
+                    return@Column
+                }
+                DialogPara("This deletes your account (${info.email}) and what it keeps online: your sign-in, your garage list and your reminder settings.")
+                plan.summaryLines().forEach { DialogPara("• $it") }
+                DialogPara(
+                    "Stays on this phone: every vehicle, log, issue and photo in the app. Uninstall Garage Log to remove them too.",
+                    bold = true,
+                )
+                DialogPara("A Google Drive backup stays in your Drive (Drive → Settings → Manage apps → Garage Log to remove it). A sync file stays where you saved it.")
+                DialogPara("Garage Log Plus isn't cancelled by this. Cancel it first in the Play Store → Payments & subscriptions.")
+                DialogPara("This can't be undone.")
+                if (needsPassword) {
+                    PasswordField(
+                        label = "Your password, to confirm it's you",
+                        value = password,
+                        onValueChange = { password = it },
+                        contentType = ContentType.Password,
+                    )
+                } else {
+                    DialogPara("Google may ask you to choose your account again to confirm it's you.")
+                }
+                if (deleting) DialogPara("Deleting…")
+                if (error != null) {
+                    Text(error, color = garageColors.alarmText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = {
+            if (plan.canDelete) {
+                TextButton(
+                    onClick = { activity?.let { account.confirmDeleteAccount(it, password.takeIf { needsPassword }) } },
+                    enabled = !deleting && (!needsPassword || password.isNotEmpty()),
+                ) { Text("Delete account", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { account.cancelDeleteAccount() }, enabled = !deleting) {
+                Text(if (plan.canDelete) "Cancel" else "OK")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DialogPara(text: String, bold: Boolean = false) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = if (bold) FontWeight.SemiBold else null,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 @Composable
