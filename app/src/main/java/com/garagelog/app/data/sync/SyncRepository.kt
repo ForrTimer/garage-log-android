@@ -37,20 +37,32 @@ class SyncRepository(
     private val statusHolder: SyncStatusHolder,
     /** In a shared garage, records sync through Firestore instead of the Drive snapshot. */
     private val garageSync: GarageSync,
+    /** A second, optional place for the same snapshot: a file in any storage app (OneDrive etc.). */
+    private val fileSyncStore: FileSyncStore? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Pulls + merges + pushes everything in one pass. Silently no-ops if not signed in. */
+    /** Pulls + merges + pushes everything in one pass. Silently no-ops if neither Drive nor a sync file is connected. */
     suspend fun sync() {
         if (garageSync.isActive) {
             syncGarage()
             return
         }
-        val token = authManager.getValidAccessToken() ?: return
+        val token = authManager.getValidAccessToken()
+        val fileStore = fileSyncStore?.store()
+        if (token == null && fileStore == null) return
         statusHolder.onSyncStarted()
         runCatching {
-            syncData(token)
-            syncPhotos(token)
+            if (token != null) {
+                syncData(DriveSnapshotStore(driveApi, token, SNAPSHOT_FILE_NAME))
+                syncPhotos(token)
+            }
+            // After Drive, so the file also gets what Drive just brought in (and Drive gets the
+            // file's changes on the next pass).
+            if (fileStore != null) {
+                runCatching { syncData(fileStore) }
+                    .onFailure { throw IllegalStateException("${fileStore.label}: ${it.message}", it) }
+            }
         }.onSuccess {
             statusHolder.onSyncSucceeded()
         }.onFailure { error ->
@@ -71,10 +83,10 @@ class SyncRepository(
         }
     }
 
-    private suspend fun syncData(token: String) {
-        val existingFile = driveApi.findFileByName(token, SNAPSHOT_FILE_NAME)
-        val remoteSnapshot = existingFile?.let {
-            runCatching { json.decodeFromString(SyncSnapshot.serializer(), driveApi.downloadText(token, it.id)) }
+    private suspend fun syncData(store: SnapshotStore) {
+        // A failed download now fails the sync instead of being read as "empty" and overwritten.
+        val remoteSnapshot = store.read()?.let { text ->
+            runCatching { json.decodeFromString(SyncSnapshot.serializer(), text) }
                 .getOrDefault(SyncSnapshot())
         } ?: SyncSnapshot()
 
@@ -126,12 +138,7 @@ class SyncRepository(
         }
         pulledPrefs?.let { onNotificationPrefsPulled(it.toEntity()) }
 
-        val mergedJson = json.encodeToString(SyncSnapshot.serializer(), merged)
-        if (existingFile != null) {
-            driveApi.updateTextFile(token, existingFile.id, mergedJson)
-        } else {
-            driveApi.createTextFile(token, SNAPSHOT_FILE_NAME, mergedJson)
-        }
+        store.write(json.encodeToString(SyncSnapshot.serializer(), merged))
     }
 
     private suspend fun syncPhotos(token: String) {

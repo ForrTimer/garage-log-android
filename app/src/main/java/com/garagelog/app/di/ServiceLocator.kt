@@ -149,6 +149,7 @@ class ServiceLocator(context: Context) {
         localData = localGarageData,
     )
     private val driveApiClient = DriveApiClient(httpClient)
+    val fileSyncStore = com.garagelog.app.data.sync.FileSyncStore(appContext)
     val syncStatusHolder = SyncStatusHolder()
     val userMessages = UserMessages()
     private val garageSync = GarageSync(
@@ -196,6 +197,7 @@ class ServiceLocator(context: Context) {
         onNotificationPrefsPulled = { MileageReminderScheduler.reschedule(appContext, it) },
         statusHolder = syncStatusHolder,
         garageSync = garageSync,
+        fileSyncStore = fileSyncStore,
     )
 
     fun enqueueDiagnosis(issueId: String, label: String) =

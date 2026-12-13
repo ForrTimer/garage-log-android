@@ -203,8 +203,12 @@ exports.playNotifications = onMessagePublished({ topic: "play-billing", region: 
 
 exports.countMembers = onDocumentWritten({ document: "garages/{g}/members/{uid}", region: "us-central1" }, async (event) => {
   const g = event.params.g;
+  const garage = db().doc(`garages/${g}`);
+  // A garage deleted with its owner's account (the last member doc goes after the garage doc)
+  // must not come back as an empty { memberCount: 0 } doc.
+  if (!(await garage.get()).exists) return;
   const count = (await db().collection(`garages/${g}/members`).count().get()).data().count;
-  await db().doc(`garages/${g}`).set({ memberCount: count }, { merge: true });
+  await garage.set({ memberCount: count }, { merge: true });
 });
 
 exports.garageHash = garageHash;

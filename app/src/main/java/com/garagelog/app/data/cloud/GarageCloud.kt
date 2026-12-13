@@ -439,6 +439,12 @@ class GarageCloud(
         if (garageId != null && uid != null) runCatching { forgetGarageFor(uid, garageId) }
     }
 
+    /** Account deletion: this phone stops syncing with any garage, without touching the cloud. */
+    fun clearLocalMembership() {
+        prefs.edit { remove(KEY_GARAGE); remove(KEY_ROLE); remove(KEY_EMAIL); remove(KEY_UID); remove(KEY_VEHICLES); remove(KEY_PERMISSIONS) }
+        _membership.value = GarageMembership(null, null, null)
+    }
+
     private suspend fun forgetGarageFor(uid: String, garageId: String) {
         db.document("users/$uid").update("garageIds", FieldValue.arrayRemove(garageId)).await()
     }
