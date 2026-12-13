@@ -56,11 +56,9 @@ A ready page is in `docs/delete-account/index.html`. It explains the in-app step
 request for people without the app, and lists what's deleted and what's kept. Play asks for that
 list.
 
-### 1. Put your support email in the page
+### 1. Support email
 
-1. Open `docs/delete-account/index.html`.
-2. Replace `YOUR-SUPPORT-EMAIL` with the support address you'll list on the Play Store, then commit
-   and push to `main`.
+Done: the page uses createakapp@gmail.com, the address on the Play Store listing.
 
 ### 2. Publish it with GitHub Pages (free; the repo is already public)
 

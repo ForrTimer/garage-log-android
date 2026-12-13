@@ -14,7 +14,7 @@ import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.ui.components.ActionLink
 
 /** Where reports of Bob's answers (and the privacy policy's contact link) go. */
-const val SUPPORT_EMAIL = "YOUR-SUPPORT-EMAIL"
+const val SUPPORT_EMAIL = "createakapp@gmail.com"
 
 /** Longest answer quoted in a report; mail apps cope with this, and the start is what matters. */
 private const val MAX_QUOTED_CHARS = 4_000

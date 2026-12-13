@@ -1,8 +1,7 @@
 # Play Console: store listing, data safety and app content
 
-Written December 12, 2026. Copy each part into Play Console when you reach it. Replace
-`YOUR-SUPPORT-EMAIL` everywhere (here, `docs/privacy/index.html` and `docs/delete-account/index.html`)
-with the support address you'll publish.
+Written December 12, 2026. Copy each part into Play Console when you reach it. The support
+address, createakapp@gmail.com, is already in the listing below, both web pages and the Report link.
 
 ## Web links (needed first)
 
@@ -59,7 +58,7 @@ Open both in a browser to check they load before pasting them in.
 
 **Category:** Auto & Vehicles. **Tags:** maintenance, car, vehicle log.
 
-**Contact email:** YOUR-SUPPORT-EMAIL. Website: optional (the GitHub Pages address works).
+**Contact email:** createakapp@gmail.com. Website: optional (the GitHub Pages address works).
 
 **Graphics:** `play-assets/icon-512.png` and `play-assets/feature-1024x500.png` are made. Still needed:
 
