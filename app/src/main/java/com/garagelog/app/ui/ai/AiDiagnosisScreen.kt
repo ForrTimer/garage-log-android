@@ -134,6 +134,7 @@ fun AiDiagnosisScreen(
                     ) {
                         onAskFollowUp?.let { ActionLink(text = "Ask a follow-up", onClick = it) }
                         ActionLink(text = "Run again", onClick = onRun)
+                        ReportAnswerLink(diagnosis.content, kind = "diagnosis")
                     }
                 }
 

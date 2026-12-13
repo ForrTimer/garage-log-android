@@ -61,10 +61,8 @@ Open both in a browser to check they load before pasting them in.
 
 **Contact email:** YOUR-SUPPORT-EMAIL. Website: optional (the GitHub Pages address works).
 
-**Graphics you still need to make:**
+**Graphics:** `play-assets/icon-512.png` and `play-assets/feature-1024x500.png` are made. Still needed:
 
-- App icon, 512 × 512 PNG (export the launcher icon at that size).
-- Feature graphic, 1024 × 500.
 - At least 2 phone screenshots (4 to 8 is better): Home with a vehicle card, the service log, a
   schedule with something due, the Issues tab, Bob's diagnosis, and Settings → Shared garage.
   Claude can take these from the phone over adb if you want.
@@ -124,8 +122,8 @@ content", and it's never sent to Bob.
 - **News app:** No. **COVID-19:** No. **Data safety:** above. **Government app:** No.
 - **Financial features:** No. **Health:** No.
 
-## Still needed in the app before review
+## Report a Bob answer
 
-- **Report a Bob answer.** Google's AI-generated content policy requires a way to report or flag
-  an AI answer from inside the app. The app doesn't have one yet (design doc step 9). A "Report this
-  answer" menu item that opens an email to YOUR-SUPPORT-EMAIL with the answer attached would do.
+Done: every Bob answer (chat, diagnosis, schedule suggestions) has a **Report** link that opens an
+email to the support address with the answer quoted. The address is `SUPPORT_EMAIL` in
+`app/src/main/java/com/garagelog/app/ui/ai/ReportAnswer.kt`; set it with the others.

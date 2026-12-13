@@ -24,6 +24,7 @@ import com.garagelog.app.data.ai.scheduleKey
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.ui.ai.BobViewModel
+import com.garagelog.app.ui.ai.ReportAnswerLink
 import com.garagelog.app.ui.components.ActionLink
 import com.garagelog.app.ui.components.FormSheetScaffold
 import com.garagelog.app.ui.components.MarkdownText
@@ -74,6 +75,13 @@ fun BobScheduleSheet(
             },
         )
         ServiceChecklist(drafts, onChange = { drafts = it }, alreadyTracked = tracked)
+        if (drafts.any { it.note != null }) {
+            ReportAnswerLink(
+                drafts.joinToString("\n") { d -> "- ${d.name}: ${d.miles} mi / ${d.months} mo" + (d.note?.let { " ($it)" } ?: "") },
+                kind = "schedule suggestions",
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+            )
+        }
     }
 }
 
@@ -107,6 +115,7 @@ fun BobScheduleButton(bob: BobViewModel, runKey: String, ready: Boolean, onRun: 
                         // Bob explaining why he won't (a vehicle with no real schedule to find) is an
                         // answer, not a failure — shown as his reply rather than in alarm red.
                         MarkdownText(it, modifier = Modifier.padding(top = 8.dp))
+                        ReportAnswerLink(it, kind = "reply", modifier = Modifier.padding(top = 6.dp))
                     } else {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = garageColors.alarmText, modifier = Modifier.padding(top = 4.dp))
                     }

@@ -210,6 +210,7 @@ private fun ChatBubble(message: AiChatMessageEntity, sources: List<ClaudeSource>
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             MarkdownText(message.content)
             SourcesSection(sources)
+            ReportAnswerLink(message.content, kind = "chat answer", modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
