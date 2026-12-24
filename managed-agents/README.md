@@ -7,6 +7,8 @@ To change Bob: edit `bob.agent.yaml`, then
 `ant beta:agents update --agent-id "$BOB_AGENT_ID" --version <current> < managed-agents/bob.agent.yaml`
 (current version: `ant beta:agents retrieve --agent-id "$BOB_AGENT_ID" --transform version -r`).
 v6 (2026-10-15) added the HowTo request and the `recommend_video` tool.
+The next version (written 2026-12-24) adds "Is it safe to drive?": a set verdict in every diagnosis,
+decided by the worst cause that fits, after Bob called a knocking CV axle safe to drive on.
 
 | File | What it is |
 | --- | --- |
