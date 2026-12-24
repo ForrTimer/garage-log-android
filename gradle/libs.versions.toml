@@ -1,25 +1,27 @@
 [versions]
-agp = "9.4.1"
-kotlin = "2.4.21"
-ksp = "2.3.11"
-core = "1.19.1"
-lifecycle = "2.11.0"
-activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+agp = "9.5.3"
+kotlin = "2.5.0"
+ksp = "2.3.16"
+core = "1.20.0"
+lifecycle = "2.11.1"
+activityCompose = "1.13.1"
+composeBom = "2026.12.00"
 room = "2.8.5"
-serializationJson = "1.11.0"
-coil = "3.6.3"
+serializationJson = "1.13.0"
+coil = "3.7.0"
 credentials = "1.6.0"
 googleid = "1.2.1"
 playServicesAuth = "22.0.0"
 workManager = "2.12.0"
-okhttp = "5.5.0"
+okhttp = "5.5.1"
 splashscreen = "1.2.0"
 glance = "1.2.0"
-billing = "9.1.0"
+billing = "9.2.1"
 junit = "4.13.2"
-firebaseBom = "35.0.0"
-googleServices = "4.5.0"
+androidxTestRunner = "1.7.0"
+androidxTestJunit = "1.3.0"
+firebaseBom = "35.3.0"
+googleServices = "4.6.0"
 
 [libraries]
 androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
@@ -46,6 +48,8 @@ androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscree
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 billing = { group = "com.android.billingclient", name = "billing", version.ref = "billing" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }

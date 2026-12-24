@@ -38,7 +38,9 @@ val hasReleaseKey = keystoreProperties.getProperty("storeFile")?.let { rootProje
 
 android {
     namespace = "com.garagelog.app"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.garagelog.app"
@@ -46,6 +48,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         buildConfigField("String", "BOB_AGENT_ID", "\"${bobId("BOB_AGENT_ID")}\"")
         buildConfigField("String", "BOB_ENVIRONMENT_ID", "\"${bobId("BOB_ENVIRONMENT_ID")}\"")
@@ -147,4 +150,9 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
 
     testImplementation(libs.junit)
+
+    // Tests that need a real database run on an emulator: gradlew connectedDebugAndroidTest.
+    // It uninstalls the app afterwards, so never run it with a phone holding real records attached.
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }
