@@ -160,6 +160,16 @@ class GarageLogViewModel(private val locator: ServiceLocator) : ViewModel() {
     fun openMembers() { subScreen.value = SubScreen.Members }
     fun openDiagnosis(issueId: String) { subScreen.value = SubScreen.Diagnosis(issueId) }
     fun openChat(vehicleId: String, issueId: String? = null) { subScreen.value = SubScreen.Chat(vehicleId, issueId) }
+
+    /** Where a tapped notification leads, held until the app is on screen with its records loaded. */
+    private val _pendingOpen = MutableStateFlow<SubScreen?>(null)
+    val pendingOpen: StateFlow<SubScreen?> = _pendingOpen
+    fun openWhenReady(screen: SubScreen) { _pendingOpen.value = screen }
+    fun openPending() {
+        subScreen.value = _pendingOpen.value ?: return
+        _pendingOpen.value = null
+    }
+
     /** Back out of the open sub-screen. A diagnosis follow-up backs out to that diagnosis, not Home. */
     fun closeSubScreen() {
         val open = subScreen.value

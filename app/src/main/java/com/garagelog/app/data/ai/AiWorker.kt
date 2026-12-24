@@ -46,18 +46,27 @@ class AiWorker(
         val kind = inputData.getString(KEY_KIND) ?: return Result.failure()
         val targetId = inputData.getString(KEY_TARGET_ID) ?: return Result.failure()
 
+        val issueId = inputData.getString(KEY_ISSUE_ID)
+        // Success or failure, the notification leads to the screen the request was made from.
+        val open = when (kind) {
+            KIND_DIAGNOSIS -> MainActivity.diagnosisIntent(applicationContext, targetId)
+            KIND_CHAT -> MainActivity.chatIntent(applicationContext, targetId, issueId)
+            else -> return Result.failure()
+        }
+        // One notification per diagnosis or chat, so two answers don't replace each other.
+        val key = "$kind/$targetId/${issueId.orEmpty()}"
+
         return try {
             when (kind) {
                 KIND_DIAGNOSIS -> {
                     repository.runDiagnosis(targetId)
-                    notify("Diagnosis ready", inputData.getString(KEY_LABEL).orEmpty())
+                    notify(key, open, "Diagnosis ready", inputData.getString(KEY_LABEL).orEmpty())
                 }
                 KIND_CHAT -> {
                     val question = inputData.getString(KEY_QUESTION) ?: return Result.failure()
-                    repository.runChat(targetId, inputData.getString(KEY_ISSUE_ID), question)
-                    notify("$ASSISTANT_NAME replied", inputData.getString(KEY_LABEL).orEmpty())
+                    repository.runChat(targetId, issueId, question)
+                    notify(key, open, "$ASSISTANT_NAME replied", inputData.getString(KEY_LABEL).orEmpty())
                 }
-                else -> return Result.failure()
             }
             Result.success()
         } catch (e: CancellationException) {
@@ -67,7 +76,9 @@ class AiWorker(
         } catch (e: Throwable) {
             // The failure is already recorded against the run key for the UI; the notification is
             // for the case where the owner has left the app and would otherwise never find out.
-            notify("Couldn't finish that request", (e as? ClaudeException)?.userMessage ?: e.message.orEmpty())
+            val reason = (e as? ClaudeException)?.userMessage ?: e.message.orEmpty()
+            val label = inputData.getString(KEY_LABEL).orEmpty()
+            notify(key, open, "Couldn't finish that request", if (label.isEmpty()) reason else "$label: $reason")
             Result.failure()
         }
     }
@@ -93,13 +104,15 @@ class AiWorker(
 
     // canPostNotifications() runs first; lint can't see the check through the helper.
     @SuppressLint("MissingPermission")
-    private fun notify(title: String, body: String) {
+    private fun notify(key: String, open: Intent, title: String, body: String) {
         val context = applicationContext
         if (!canPostNotifications(context) || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        // The request code tells the PendingIntents apart; extras alone don't, so without it every
+        // notification would lead to the latest answer.
         val openApp = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            key.hashCode(),
+            open,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, AI_NOTIFICATION_CHANNEL_ID)
@@ -111,7 +124,7 @@ class AiWorker(
             .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(title.hashCode(), notification)
+        NotificationManagerCompat.from(context).notify(key, ANSWER_NOTIFICATION_ID, notification)
     }
 
     companion object {
@@ -123,6 +136,7 @@ class AiWorker(
         private const val KIND_DIAGNOSIS = "diagnosis"
         private const val KIND_CHAT = "chat"
         private const val RUNNING_NOTIFICATION_ID = 8801
+        private const val ANSWER_NOTIFICATION_ID = 8802
 
         fun enqueueDiagnosis(context: Context, issueId: String, label: String) {
             enqueue(

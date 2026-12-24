@@ -1,9 +1,12 @@
 package com.garagelog.app
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -14,11 +17,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garagelog.app.ui.GarageLogApp
 import com.garagelog.app.ui.GarageLogViewModel
+import com.garagelog.app.ui.SubScreen
 import com.garagelog.app.ui.theme.GarageLogTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
+    private val shell: GarageLogViewModel by viewModels { GarageLogViewModel.Factory }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must be called before super.onCreate() / setContent.
         val splash = installSplashScreen()
@@ -29,11 +35,49 @@ class MainActivity : ComponentActivity() {
         var ready = false
         splash.setKeepOnScreenCondition { !ready }
 
+        // Only on a genuine launch: a recreated activity, or one reopened from Recents, still
+        // carries the notification's intent and would keep jumping back to that answer.
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) openAnswer(intent)
+
         enableEdgeToEdge()
         val app = application as GarageLogApplication
         setContent {
             GarageLogRoot(app, onReady = { ready = true })
         }
+    }
+
+    /** A notification tapped while the app is already running. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openAnswer(intent)
+    }
+
+    private fun openAnswer(intent: Intent) {
+        val vehicleId = intent.getStringExtra(EXTRA_VEHICLE_ID)
+        val issueId = intent.getStringExtra(EXTRA_ISSUE_ID)
+        when {
+            vehicleId != null -> shell.openWhenReady(SubScreen.Chat(vehicleId, issueId))
+            issueId != null -> shell.openWhenReady(SubScreen.Diagnosis(issueId))
+        }
+    }
+
+    companion object {
+        private const val EXTRA_VEHICLE_ID = "com.garagelog.app.VEHICLE_ID"
+        private const val EXTRA_ISSUE_ID = "com.garagelog.app.ISSUE_ID"
+
+        /** Opens the app on [issueId]'s diagnosis. */
+        fun diagnosisIntent(context: Context, issueId: String): Intent =
+            answerIntent(context).putExtra(EXTRA_ISSUE_ID, issueId)
+
+        /** Opens the app on [vehicleId]'s chat, or the follow-up thread on [issueId]. */
+        fun chatIntent(context: Context, vehicleId: String, issueId: String?): Intent =
+            answerIntent(context).putExtra(EXTRA_VEHICLE_ID, vehicleId).putExtra(EXTRA_ISSUE_ID, issueId)
+
+        // SINGLE_TOP hands the intent to the running activity instead of rebuilding it, which
+        // would throw away whatever is open there.
+        private fun answerIntent(context: Context) = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
 

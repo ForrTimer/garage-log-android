@@ -65,6 +65,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.data.entity.AiChatMessageEntity
@@ -191,6 +192,19 @@ fun GarageLogApp(shell: GarageLogViewModel) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // A tapped notification opens its answer. Waiting for RESUMED puts this after the reset to Home
+    // above, and waiting for records keeps the screen from closing itself over a missing issue.
+    val pendingOpen by shell.pendingOpen.collectAsStateWithLifecycle()
+    val recordsLoaded = uiState.vehicles.isNotEmpty()
+    LaunchedEffect(pendingOpen, recordsLoaded) {
+        if (pendingOpen != null && recordsLoaded) {
+            lifecycleOwner.lifecycle.withResumed {
+                reorderMode = false
+                shell.openPending()
+            }
+        }
     }
 
     val pagerState = rememberPagerState(initialPage = mainTabs.indexOf(uiState.currentTab).coerceAtLeast(0)) { mainTabs.size }
