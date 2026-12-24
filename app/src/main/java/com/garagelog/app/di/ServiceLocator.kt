@@ -73,6 +73,7 @@ class ServiceLocator(context: Context) {
     val vehicleCatalog = VehicleCatalog(httpClient)
 
     val backupManager = BackupManager(
+        database = database,
         vehicleRepository = vehicleRepository,
         logRepository = logRepository,
         issueRepository = issueRepository,

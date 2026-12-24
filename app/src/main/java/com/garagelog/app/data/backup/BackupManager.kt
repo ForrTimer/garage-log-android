@@ -1,8 +1,11 @@
 package com.garagelog.app.data.backup
 
+import androidx.room.withTransaction
+import com.garagelog.app.data.db.AppDatabase
 import com.garagelog.app.data.entity.IssueEntity
 import com.garagelog.app.data.entity.LogEntryEntity
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
+import com.garagelog.app.data.entity.PhotoOwnerType
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.data.photo.PhotoStore
 import com.garagelog.app.data.repository.IssueRepository
@@ -16,6 +19,7 @@ import java.io.OutputStream
 import kotlinx.serialization.json.Json
 
 class BackupManager(
+    private val database: AppDatabase,
     private val vehicleRepository: VehicleRepository,
     private val logRepository: LogRepository,
     private val issueRepository: IssueRepository,
@@ -42,21 +46,50 @@ class BackupManager(
         output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
     }
 
+    /**
+     * Replaces this phone's records with the backup's, all or nothing: the file is read and converted
+     * before anything is touched, and the swap is one transaction, so a failure at any point (or the
+     * app dying halfway) leaves the records exactly as they were.
+     *
+     * Backups hold no photos, so the ones already here stay with any vehicle, log or issue the
+     * backup brings back. Only photos left without an owner go, and their files last of all.
+     */
     suspend fun importFromStream(input: InputStream): Result<Unit> = runCatching {
         val text = input.use { it.readBytes().toString(Charsets.UTF_8) }
         val data = json.decodeFromString(BackupData.serializer(), text)
         require(data.vehicles.isNotEmpty()) { "That doesn't look like a Garage Log backup file (no vehicles found)." }
-        wipeAllData()
-        data.vehicles.forEachIndexed { index, v -> vehicleRepository.upsert(v.toEntity(index)) }
-        data.logs.forEach { logRepository.upsert(it.toEntity()) }
-        data.issues.forEach { issueRepository.upsert(it.toEntity()) }
-        data.maintenanceSchedules.forEach { scheduleRepository.upsert(it.toEntity()) }
+        val vehicles = data.vehicles.mapIndexed { index, v -> v.toEntity(index) }
+        val logs = data.logs.map { it.toEntity() }
+        val issues = data.issues.map { it.toEntity() }
+        val schedules = data.maintenanceSchedules.map { it.toEntity() }
+        val logIds = logs.mapTo(HashSet()) { it.id }
+        val issueIds = issues.mapTo(HashSet()) { it.id }
+
+        val orphanedPhotos = database.withTransaction {
+            val photoPathById = vehicleRepository.getAll().associate { it.id to it.photoPath }
+            val (kept, orphaned) = photoRepository.getAllForSync().partition {
+                it.ownerId in if (it.ownerType == PhotoOwnerType.LOG.name) logIds else issueIds
+            }
+            clearRecords()
+            vehicles.forEach { vehicleRepository.upsert(it.copy(photoPath = photoPathById[it.id])) }
+            logs.forEach { logRepository.upsert(it) }
+            issues.forEach { issueRepository.upsert(it) }
+            schedules.forEach { scheduleRepository.upsert(it) }
+            kept.forEach { photoRepository.upsert(it) }
+            orphaned
+        }
+        orphanedPhotos.forEach { photoStore.delete(it.filePath) }
     }
 
     /** Settings → "Reset to sample data": everything on this phone goes, and the two sample vehicles come back. */
     suspend fun resetToSample() {
-        wipeAllData()
-        addSamples()
+        val photos = database.withTransaction {
+            photoRepository.getAllForSync().also {
+                clearRecords()
+                addSamples()
+            }
+        }
+        photos.forEach { photoStore.delete(it.filePath) }
     }
 
     /** Loads the sample vehicles (SampleData), dated from today. Their ids are fixed, so loading twice just refreshes them. */
@@ -70,8 +103,8 @@ class BackupManager(
         sample.schedules.forEach { scheduleRepository.upsert(it) }
     }
 
-    private suspend fun wipeAllData() {
-        photoRepository.getAll().forEach { photoStore.delete(it.filePath) }
+    /** Rows only, inside the caller's transaction. Photo files can't be rolled back, so they go after it commits. */
+    private suspend fun clearRecords() {
         photoRepository.deleteAll()
         vehicleRepository.deleteAll()
         logRepository.deleteAll()
