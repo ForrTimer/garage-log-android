@@ -1,9 +1,9 @@
 package com.garagelog.app.ui.ai
 
+import androidx.core.net.toUri
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -46,7 +46,7 @@ internal fun reportEmailBody(answer: String, kind: String, version: String): Str
 }
 
 private fun openReportEmail(context: Context, answer: String, kind: String) {
-    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+    val intent = Intent(Intent.ACTION_SENDTO, "mailto:".toUri()).apply {
         putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
         putExtra(Intent.EXTRA_SUBJECT, "Report a $ASSISTANT_NAME answer")
         putExtra(Intent.EXTRA_TEXT, reportEmailBody(answer, kind, BuildConfig.VERSION_NAME))

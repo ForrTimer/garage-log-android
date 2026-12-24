@@ -51,7 +51,6 @@ data class PlusState(
         const val TRIAL_ALLOWANCE_CENTS = 75
         const val CENTS_PER_DIAGNOSIS = 15
         /** Members a garage may have: functions and firestore.rules enforce these. */
-        const val FREE_MEMBER_LIMIT = 3
         const val PLUS_MEMBER_LIMIT = 10
         private val ACTIVE_STATES = setOf("SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD")
 

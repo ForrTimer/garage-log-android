@@ -22,9 +22,6 @@ interface LogEntryDao {
     @Query("SELECT * FROM log_entries WHERE id NOT LIKE 'sample-%' AND vehicleId NOT LIKE 'sample-%'")
     suspend fun getAllForSync(): List<LogEntryEntity>
 
-    @Query("SELECT COUNT(*) FROM log_entries WHERE deleted = 0")
-    suspend fun count(): Int
-
     @Upsert
     suspend fun upsert(entry: LogEntryEntity)
 

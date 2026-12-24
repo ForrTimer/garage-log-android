@@ -121,10 +121,6 @@ class BillingManager(
         if (result.responseCode != BillingClient.BillingResponseCode.OK) _status.value = BillingStatus.Failed(messageFor(result))
     }
 
-    fun clearStatus() {
-        _status.value = BillingStatus.Idle
-    }
-
     private suspend fun connect(): Boolean = suspendCancellableCoroutine { cont ->
         if (client.isReady) {
             cont.resume(true)

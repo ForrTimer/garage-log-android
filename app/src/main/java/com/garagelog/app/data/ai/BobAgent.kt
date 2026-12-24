@@ -203,6 +203,13 @@ class BobAgent(
         // A blocked read doesn't notice cancellation; closing the stream unblocks it at once
         // instead of after the next heartbeat or the read timeout.
         val closeOnCancel = kotlin.coroutines.coroutineContext.job.invokeOnCompletion { stream.close() }
+        suspend fun reopen() {
+            stream = api.openStream(sessionId)
+            // Anything emitted while disconnected, in order, from our message onwards.
+            api.listEvents(sessionId)
+                .dropWhile { state.messageId != null && it.string("id") != state.messageId }
+                .forEach { handle(it, state, runKey, sessionId, onCustomTool) }
+        }
         try {
             val sent = api.sendEvents(sessionId, listOf(userMessage(message)))
             state.messageId = sent.firstOrNull()?.string("id")
@@ -216,11 +223,7 @@ class BobAgent(
                     if (reconnects++ >= MAX_RECONNECTS) throw ManagedAgentsApi.networkFailure(e)
                     stream.close()
                     delay(1_000L * reconnects)
-                    stream = api.openStream(sessionId)
-                    // Anything emitted while disconnected, in order, from our message onwards.
-                    api.listEvents(sessionId)
-                        .dropWhile { state.messageId != null && it.string("id") != state.messageId }
-                        .forEach { handle(it, state, runKey, sessionId, onCustomTool) }
+                    reopen()
                     continue
                 }
                 if (event == null) {
@@ -229,10 +232,7 @@ class BobAgent(
                         throw ClaudeException(ClaudeErrorKind.Network, "Lost the connection to $ASSISTANT_NAME.")
                     }
                     stream.close()
-                    stream = api.openStream(sessionId)
-                    api.listEvents(sessionId)
-                        .dropWhile { state.messageId != null && it.string("id") != state.messageId }
-                        .forEach { handle(it, state, runKey, sessionId, onCustomTool) }
+                    reopen()
                     continue
                 }
                 handle(event, state, runKey, sessionId, onCustomTool)

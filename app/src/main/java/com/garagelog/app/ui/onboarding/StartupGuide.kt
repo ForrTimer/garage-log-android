@@ -53,7 +53,6 @@ import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.data.onboarding.Tip
 import com.garagelog.app.ui.components.ConfirmDialog
 import com.garagelog.app.ui.components.GarageCard
-import com.garagelog.app.ui.theme.GarageDimens
 import com.garagelog.app.ui.theme.garageColors
 import kotlinx.coroutines.launch
 
@@ -193,7 +192,7 @@ fun Tip.text(): String = when (this) {
 fun FirstTimeTip(
     tip: Tip,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier.padding(start = GarageDimens.screenHorizontal, end = GarageDimens.screenHorizontal, top = 12.dp),
+    modifier: Modifier = Modifier,
 ) {
     GarageCard(
         accentColor = garageColors.info,

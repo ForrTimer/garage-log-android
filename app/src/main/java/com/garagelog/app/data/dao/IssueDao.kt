@@ -22,9 +22,6 @@ interface IssueDao {
     @Query("SELECT * FROM issues WHERE id NOT LIKE 'sample-%' AND vehicleId NOT LIKE 'sample-%'")
     suspend fun getAllForSync(): List<IssueEntity>
 
-    @Query("SELECT COUNT(*) FROM issues WHERE deleted = 0")
-    suspend fun count(): Int
-
     @Upsert
     suspend fun upsert(issue: IssueEntity)
 

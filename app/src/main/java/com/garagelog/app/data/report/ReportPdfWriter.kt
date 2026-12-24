@@ -1,5 +1,7 @@
 package com.garagelog.app.data.report
 
+import androidx.core.graphics.withTranslation
+import androidx.core.graphics.withClip
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -379,11 +381,10 @@ class ReportPdfWriter {
                 while (last + 1 < l.lineCount && y + (l.getLineBottom(last + 1) - l.getLineTop(line)) <= bottom) last++
                 val top = l.getLineTop(line).toFloat()
                 val h = l.getLineBottom(last) - top
-                canvas.save()
-                canvas.clipRect(left + indent, y, left + width, y + h)
-                canvas.translate(left + indent, y - top)
-                l.draw(canvas)
-                canvas.restore()
+                canvas.withClip(left + indent, y, left + width, y + h) {
+                    translate(left + indent, y - top)
+                    l.draw(this)
+                }
                 y += h
                 line = last + 1
             }
@@ -401,10 +402,7 @@ class ReportPdfWriter {
             .build()
 
         private fun drawLayout(l: StaticLayout, x: Float, top: Float) {
-            canvas.save()
-            canvas.translate(x, top)
-            l.draw(canvas)
-            canvas.restore()
+            canvas.withTranslation(x, top) { l.draw(this) }
         }
 
         // ---- Pages -------------------------------------------------------------------------

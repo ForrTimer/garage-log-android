@@ -11,6 +11,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 data class DriveFileRef(val id: String, val appProperties: Map<String, String>)
@@ -36,53 +37,20 @@ private data class DriveFileList(val files: List<DriveFile> = emptyList())
 class DriveApiClient(private val httpClient: OkHttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun findFileByName(accessToken: String, name: String): DriveFileRef? = withContext(Dispatchers.IO) {
-        val url = filesUrl {
-            addQueryParameter("q", "name = '$name' and trashed = false")
-            addQueryParameter("fields", "files(id,appProperties)")
-        }
-        val request = authedRequest(accessToken, url).build()
-        httpClient.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "Drive list failed: ${response.code}" }
-            decodeFileList(response.body.string()).firstOrNull()
-        }
-    }
+    suspend fun findFileByName(accessToken: String, name: String): DriveFileRef? =
+        listFiles(accessToken) { addQueryParameter("q", "name = '$name' and trashed = false") }.firstOrNull()
 
     suspend fun listFilesByProperty(accessToken: String, key: String, value: String): List<DriveFileRef> =
-        withContext(Dispatchers.IO) {
-            val url = filesUrl {
-                addQueryParameter("q", "appProperties has { key='$key' and value='$value' } and trashed = false")
-                addQueryParameter("fields", "files(id,appProperties)")
-                addQueryParameter("pageSize", "1000")
-            }
-            val request = authedRequest(accessToken, url).build()
-            httpClient.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Drive list failed: ${response.code}" }
-                decodeFileList(response.body.string())
-            }
+        listFiles(accessToken) {
+            addQueryParameter("q", "appProperties has { key='$key' and value='$value' } and trashed = false")
+            addQueryParameter("pageSize", "1000")
         }
 
-    suspend fun downloadText(accessToken: String, fileId: String): String = withContext(Dispatchers.IO) {
-        val url = "https://www.googleapis.com/drive/v3/files/$fileId".toHttpUrl().newBuilder()
-            .addQueryParameter("alt", "media")
-            .build()
-        val request = authedRequest(accessToken, url).build()
-        httpClient.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "Drive download failed: ${response.code}" }
-            response.body.string()
-        }
-    }
+    suspend fun downloadText(accessToken: String, fileId: String): String =
+        download(accessToken, fileId) { it.string() }
 
-    suspend fun downloadToFile(accessToken: String, fileId: String, destination: File) = withContext(Dispatchers.IO) {
-        val url = "https://www.googleapis.com/drive/v3/files/$fileId".toHttpUrl().newBuilder()
-            .addQueryParameter("alt", "media")
-            .build()
-        val request = authedRequest(accessToken, url).build()
-        httpClient.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "Drive download failed: ${response.code}" }
-            destination.outputStream().use { out -> response.body.byteStream().copyTo(out) }
-        }
-        Unit
+    suspend fun downloadToFile(accessToken: String, fileId: String, destination: File) {
+        download(accessToken, fileId) { body -> destination.outputStream().use { out -> body.byteStream().copyTo(out) } }
     }
 
     suspend fun createTextFile(accessToken: String, name: String, content: String): String = withContext(Dispatchers.IO) {
@@ -114,7 +82,7 @@ class DriveApiClient(private val httpClient: OkHttpClient) {
 
     suspend fun deleteFile(accessToken: String, fileId: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("https://www.googleapis.com/drive/v3/files/$fileId")
+            .url("$FILES_URL/$fileId")
             .delete()
             .header("Authorization", "Bearer $accessToken")
             .build()
@@ -144,15 +112,33 @@ class DriveApiClient(private val httpClient: OkHttpClient) {
         }
     }
 
-    private fun decodeFileList(body: String): List<DriveFileRef> =
-        json.decodeFromString(DriveFileList.serializer(), body).files.map { DriveFileRef(it.id, it.appProperties ?: emptyMap()) }
+    private suspend fun listFiles(accessToken: String, configure: HttpUrl.Builder.() -> Unit): List<DriveFileRef> =
+        withContext(Dispatchers.IO) {
+            val url = FILES_URL.toHttpUrl().newBuilder()
+                .addQueryParameter("spaces", "appDataFolder")
+                .addQueryParameter("fields", "files(id,appProperties)")
+                .apply(configure)
+                .build()
+            httpClient.newCall(authedRequest(accessToken, url)).execute().use { response ->
+                check(response.isSuccessful) { "Drive list failed: ${response.code}" }
+                json.decodeFromString(DriveFileList.serializer(), response.body.string()).files
+                    .map { DriveFileRef(it.id, it.appProperties ?: emptyMap()) }
+            }
+        }
 
-    private fun filesUrl(configure: HttpUrl.Builder.() -> Unit): HttpUrl =
-        "https://www.googleapis.com/drive/v3/files".toHttpUrl().newBuilder()
-            .addQueryParameter("spaces", "appDataFolder")
-            .apply(configure)
-            .build()
+    private suspend fun <T> download(accessToken: String, fileId: String, read: (ResponseBody) -> T): T =
+        withContext(Dispatchers.IO) {
+            val url = "$FILES_URL/$fileId".toHttpUrl().newBuilder().addQueryParameter("alt", "media").build()
+            httpClient.newCall(authedRequest(accessToken, url)).execute().use { response ->
+                check(response.isSuccessful) { "Drive download failed: ${response.code}" }
+                read(response.body)
+            }
+        }
 
-    private fun authedRequest(accessToken: String, url: HttpUrl) =
-        Request.Builder().url(url).header("Authorization", "Bearer $accessToken")
+    private fun authedRequest(accessToken: String, url: HttpUrl): Request =
+        Request.Builder().url(url).header("Authorization", "Bearer $accessToken").build()
+
+    private companion object {
+        const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
+    }
 }

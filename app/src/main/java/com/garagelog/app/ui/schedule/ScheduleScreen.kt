@@ -56,7 +56,6 @@ import com.garagelog.app.ui.theme.garageColors
 import com.garagelog.app.util.DueStatus
 import com.garagelog.app.util.computeDueInfo
 import com.garagelog.app.util.intervalText
-import com.garagelog.app.util.formatMiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

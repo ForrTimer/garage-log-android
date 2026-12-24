@@ -54,12 +54,9 @@ data class GarageLogUiState(
     val currentTab: AppTab = AppTab.Dashboard,
     val subScreen: SubScreen? = null,
 ) {
-    val activeVehicle: VehicleEntity? get() = vehicles.find { it.id == activeVehicleId }
     fun vehicleName(id: String): String = vehicles.find { it.id == id }?.name ?: "Unknown"
     fun logsFor(vehicleId: String?): List<LogEntryEntity> = vehicleId?.let { id -> logs.filter { it.vehicleId == id } } ?: logs
     fun issuesFor(vehicleId: String?): List<IssueEntity> = vehicleId?.let { id -> issues.filter { it.vehicleId == id } } ?: issues
-    fun schedulesFor(vehicleId: String?): List<MaintenanceScheduleEntity> =
-        vehicleId?.let { id -> schedules.filter { it.vehicleId == id } } ?: schedules
 }
 
 private data class RepoBundle(

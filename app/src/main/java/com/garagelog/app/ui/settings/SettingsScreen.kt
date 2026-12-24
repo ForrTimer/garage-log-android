@@ -243,32 +243,12 @@ private fun MileageReminderCard(saved: NotificationPrefsEntity, account: Account
                     )
                 }
                 ReminderCadence.Monthly -> {
-                    LabeledTextField(
-                        "Day of month (1-31)", draft.dayOfMonth.toString(),
-                        { it.toIntOrNull()?.let { d -> draft = draft.copy(dayOfMonth = d.coerceIn(1, 31)) } },
-                        keyboardType = KeyboardType.Number,
-                    )
-                    Text(
-                        "Months shorter than this use their last day instead.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    DayOfMonthField(draft.dayOfMonth) { draft = draft.copy(dayOfMonth = it) }
                 }
                 ReminderCadence.Yearly -> {
                     Text("Which month", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
                     MonthDropdown(selectedMonth = draft.month, onSelect = { draft = draft.copy(month = it) })
-                    LabeledTextField(
-                        "Day of month (1-31)", draft.dayOfMonth.toString(),
-                        { it.toIntOrNull()?.let { d -> draft = draft.copy(dayOfMonth = d.coerceIn(1, 31)) } },
-                        keyboardType = KeyboardType.Number,
-                    )
-                    Text(
-                        "Months shorter than this use their last day instead.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    DayOfMonthField(draft.dayOfMonth) { draft = draft.copy(dayOfMonth = it) }
                 }
                 ReminderCadence.Daily -> Unit
             }
@@ -282,6 +262,21 @@ private fun MileageReminderCard(saved: NotificationPrefsEntity, account: Account
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         ) { Text("Save reminder settings") }
     }
+}
+
+@Composable
+private fun DayOfMonthField(day: Int, onChange: (Int) -> Unit) {
+    LabeledTextField(
+        "Day of month (1-31)", day.toString(),
+        { it.toIntOrNull()?.let { d -> onChange(d.coerceIn(1, 31)) } },
+        keyboardType = KeyboardType.Number,
+    )
+    Text(
+        "Months shorter than this use their last day instead.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable

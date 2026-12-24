@@ -22,9 +22,6 @@ interface MaintenanceScheduleDao {
     @Query("SELECT * FROM maintenance_schedules WHERE id NOT LIKE 'sample-%' AND vehicleId NOT LIKE 'sample-%'")
     suspend fun getAllForSync(): List<MaintenanceScheduleEntity>
 
-    @Query("SELECT COUNT(*) FROM maintenance_schedules WHERE deleted = 0")
-    suspend fun count(): Int
-
     @Upsert
     suspend fun upsert(schedule: MaintenanceScheduleEntity)
 

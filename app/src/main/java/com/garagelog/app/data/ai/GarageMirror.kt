@@ -10,11 +10,7 @@ import com.garagelog.app.data.repository.IssueRepository
 import com.garagelog.app.data.repository.LogRepository
 import com.garagelog.app.data.repository.ScheduleRepository
 import com.garagelog.app.data.repository.VehicleRepository
-import com.garagelog.app.util.computeDueInfo
-import com.garagelog.app.util.intervalText
-import com.garagelog.app.util.formatMiles
 import com.garagelog.app.util.todayIso
-import com.garagelog.app.util.vehicleSpecLines
 import java.security.MessageDigest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -97,30 +93,14 @@ class GarageMirror(
     private fun specs(vehicle: VehicleEntity, logs: List<LogEntryEntity>) = buildString {
         appendLine("# ${GarageContext.identity(vehicle)}")
         appendLine()
-        vehicleSpecLines(vehicle, includePersonal = false).forEach { (label, value) -> appendLine("$label: $value") }
-        vehicle.miles?.let { appendLine("Current odometer: $it miles (as of ${vehicle.milesDate.ifBlank { "unknown date" }})") }
-        vehicle.role.takeIf { it.isNotBlank() }?.let { appendLine("Role: $it") }
-        vehicle.notes.takeIf { it.isNotBlank() }?.let { appendLine("Owner notes: $it") }
-        GarageContext.severeDutyConditions(vehicle).takeIf { it.isNotEmpty() }?.let {
-            appendLine("Severe-duty use: ${it.joinToString(", ")} (owner-reported; OEM guidance is to halve service intervals)")
-        }
-        GarageContext.fuelEconomy(logs)?.let { appendLine(it) }
+        append(GarageContext.details(vehicle, logs))
     }
 
     private fun schedule(vehicle: VehicleEntity, schedules: List<MaintenanceScheduleEntity>) = buildString {
         appendLine("# ${vehicle.name}: maintenance schedule")
         appendLine()
         if (schedules.isEmpty()) appendLine("No maintenance schedule set up.")
-        schedules.sortedBy { it.taskName.lowercase() }.forEach { schedule ->
-            val due = computeDueInfo(schedule, vehicle.miles, vehicle.isSevereDuty)
-            val interval = intervalText(schedule, vehicle.isSevereDuty).ifEmpty { "no interval" }
-            val lastDone = if (schedule.lastDoneDate != null || schedule.lastDoneMileage != null) {
-                "last done ${schedule.lastDoneDate ?: "?"} at ${schedule.lastDoneMileage?.toString() ?: "?"} mi"
-            } else {
-                "never recorded"
-            }
-            appendLine("- ${schedule.taskName} (every $interval) — $lastDone — ${due.status}: ${due.label}")
-        }
+        schedules.sortedBy { it.taskName.lowercase() }.forEach { appendLine("- ${GarageContext.scheduleLine(it, vehicle)}") }
     }
 
     private fun issuesFile(vehicle: VehicleEntity, issues: List<IssueEntity>) = buildString {

@@ -56,7 +56,6 @@ class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
     }
 
     fun buyPlus(activity: Activity, offer: PlusOffer) = locator.billingManager.buy(activity, offer)
-    fun clearBillingStatus() = locator.billingManager.clearStatus()
 
     /** In a shared garage, Bob runs on the garage's server and needs no key on this phone. */
     val inGarage: StateFlow<Boolean> = locator.garageCloud.membership

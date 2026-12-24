@@ -12,14 +12,19 @@ import kotlinx.coroutines.launch
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        val pendingResult = goAsync()
-        val app = context.applicationContext as GarageLogApplication
-        CoroutineScope(Dispatchers.IO).launch {
-            runCatching {
-                val prefs = app.serviceLocator.notificationPrefsRepository.get()
-                if (prefs.enabled) MileageReminderScheduler.reschedule(context, prefs)
-            }
-            pendingResult.finish()
+        rearmMileageReminder(context)
+    }
+}
+
+/** Schedules the next mileage reminder, if reminders are on, keeping the receiver alive until it's done. */
+internal fun BroadcastReceiver.rearmMileageReminder(context: Context) {
+    val pendingResult = goAsync()
+    val app = context.applicationContext as GarageLogApplication
+    CoroutineScope(Dispatchers.IO).launch {
+        runCatching {
+            val prefs = app.serviceLocator.notificationPrefsRepository.get()
+            if (prefs.enabled) MileageReminderScheduler.reschedule(context, prefs)
         }
+        pendingResult.finish()
     }
 }

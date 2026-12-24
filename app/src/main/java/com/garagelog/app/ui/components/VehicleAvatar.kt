@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
@@ -23,6 +24,7 @@ fun VehicleAvatar(
     photoPath: String?,
     size: Dp,
     modifier: Modifier = Modifier,
+    placeholder: ImageVector = Icons.Filled.DirectionsCar,
     placeholderDescription: String? = null,
 ) {
     Box(
@@ -37,7 +39,7 @@ fun VehicleAvatar(
                 modifier = Modifier.size(size),
             )
         } else {
-            Icon(Icons.Filled.DirectionsCar, contentDescription = placeholderDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(placeholder, contentDescription = placeholderDescription, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

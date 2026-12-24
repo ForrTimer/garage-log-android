@@ -107,17 +107,7 @@ class AiRepository(
             val vehicleLine = vehicleLine(vehicle)
             mirror.sync()
 
-            chatDao.upsert(
-                AiChatMessageEntity(
-                    id = UUID.randomUUID().toString(),
-                    vehicleId = vehicleId,
-                    issueId = issueId,
-                    role = "user",
-                    content = question,
-                    sourcesJson = "",
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
+            saveMessage(vehicleId, issueId, role = "user", content = question)
 
             val opening = {
                 buildString {
@@ -158,19 +148,22 @@ class AiRepository(
                 model = if (issue == null) BobAgent.CHAT_MODEL else null,
             )
             if (turn.text.isEmpty()) throw budgetSpent()
-            chatDao.upsert(
-                AiChatMessageEntity(
-                    id = UUID.randomUUID().toString(),
-                    vehicleId = vehicleId,
-                    issueId = issueId,
-                    role = "assistant",
-                    content = turn.text + if (turn.budgetReached) BUDGET_NOTE else "",
-                    sourcesJson = encodeSources(turn.sources),
-                    createdAt = System.currentTimeMillis(),
-                ),
-            )
+            saveMessage(vehicleId, issueId, role = "assistant", content = turn.text + if (turn.budgetReached) BUDGET_NOTE else "", sources = turn.sources)
         }
     }
+
+    private suspend fun saveMessage(vehicleId: String, issueId: String?, role: String, content: String, sources: List<ClaudeSource> = emptyList()) =
+        chatDao.upsert(
+            AiChatMessageEntity(
+                id = UUID.randomUUID().toString(),
+                vehicleId = vehicleId,
+                issueId = issueId,
+                role = role,
+                content = content,
+                sourcesJson = encodeSources(sources),
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
 
     /** Clearing a thread also drops its session, so the next question starts clean. */
     suspend fun clearThread(vehicleId: String, issueId: String?) {
@@ -219,7 +212,7 @@ class AiRepository(
                 appendLine("Kind: Schedule")
                 appendLine("Today: ${todayIso()}")
                 appendLine()
-                appendLine(GarageContext.vehicleProfile(vehicle, schedules = emptyList(), logs = emptyList(), issues = emptyList()))
+                appendLine(GarageContext.vehicleProfile(vehicle))
                 appendLine()
                 appendLine("## Already tracked (skip these)")
                 if (alreadyTracked.isEmpty()) appendLine("Nothing yet.") else alreadyTracked.forEach { appendLine("- $it") }

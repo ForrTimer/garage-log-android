@@ -83,6 +83,7 @@ import com.garagelog.app.ui.dashboard.VehicleReorderScreen
 import com.garagelog.app.ui.issues.IssuesScreen
 import com.garagelog.app.ui.log.LogScreen
 import com.garagelog.app.ui.onboarding.FirstTimeTip
+import com.garagelog.app.ui.theme.GarageDimens
 import com.garagelog.app.ui.onboarding.IntroCards
 import com.garagelog.app.ui.schedule.ScheduleScreen
 import com.garagelog.app.ui.settings.ManageVehiclesScreen
@@ -434,7 +435,13 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 }
             }?.takeIf { onboarding.ready && !onboarding.showIntro && it !in onboarding.seenTips }
             // Ask Bob shows its tip inside the chat list instead (AiChatScreen), so it scrolls away.
-            if (subScreen !is SubScreen.Chat) tip?.let { FirstTimeTip(it, onDismiss = { shell.dismissTip(it) }) }
+            if (subScreen !is SubScreen.Chat) tip?.let {
+                FirstTimeTip(
+                    it,
+                    onDismiss = { shell.dismissTip(it) },
+                    modifier = Modifier.padding(start = GarageDimens.screenHorizontal, end = GarageDimens.screenHorizontal, top = 12.dp),
+                )
+            }
             when {
                 reorderMode -> VehicleReorderScreen(
                     vehicles = uiState.vehicles,

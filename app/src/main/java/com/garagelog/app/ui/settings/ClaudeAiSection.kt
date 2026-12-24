@@ -1,7 +1,7 @@
 package com.garagelog.app.ui.settings
 
+import androidx.core.net.toUri
 import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -136,7 +136,7 @@ private fun PlusActive(plus: PlusState, bob: BobViewModel) {
     )
     if (!plus.comp && isAdmin) {
         TextButton(
-            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BillingManager.MANAGE_URL))) },
+            onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, BillingManager.MANAGE_URL.toUri())) },
             modifier = Modifier.padding(top = 4.dp),
         ) { Text("Manage subscription in Google Play") }
     }

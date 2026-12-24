@@ -9,9 +9,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PhotoDao {
     @Query("SELECT * FROM photos WHERE deleted = 0 ORDER BY addedDate DESC")
-    fun observeAll(): Flow<List<PhotoEntity>>
-
-    @Query("SELECT * FROM photos WHERE deleted = 0 ORDER BY addedDate DESC")
     suspend fun getAll(): List<PhotoEntity>
 
     // Photos on a sample vehicle's logs and issues stay on the phone, like the records (see SampleData).

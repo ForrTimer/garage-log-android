@@ -256,13 +256,11 @@ class AuthManager(context: Context) {
     suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
         EmailAuthRules.emailProblem(email)?.let { throw AccountException(it) }
         authCall { auth.sendPasswordResetEmail(EmailAuthRules.normalizeEmail(email)).await() }
-        Unit
     }
 
     suspend fun resendVerificationEmail(): Result<Unit> = runCatching {
         val user = auth.currentUser ?: throw AccountException("Sign in first.")
         authCall { user.sendEmailVerification().await() }
-        Unit
     }
 
     /** After the person taps the link in their email: true once Firebase sees it. */

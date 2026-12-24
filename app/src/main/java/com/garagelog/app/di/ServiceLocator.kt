@@ -5,8 +5,6 @@ import androidx.glance.appwidget.updateAll
 import androidx.room.Room
 import androidx.work.WorkManager
 import com.garagelog.app.data.ai.AiKeyStore
-import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.tasks.await
 import com.garagelog.app.data.ai.AiRepository
 import com.garagelog.app.data.ai.AiRunHolder
 import com.garagelog.app.data.ai.AiWorker
@@ -19,50 +17,37 @@ import com.garagelog.app.data.catalog.VehicleCatalog
 import com.garagelog.app.data.cloud.GarageCloud
 import com.garagelog.app.data.cloud.GarageSync
 import com.garagelog.app.data.cloud.LocalGarageData
+import com.garagelog.app.data.db.ALL_MIGRATIONS
 import com.garagelog.app.data.db.AppDatabase
-import com.garagelog.app.data.db.MIGRATION_10_11
-import com.garagelog.app.data.db.MIGRATION_11_12
-import com.garagelog.app.data.db.MIGRATION_12_13
-import com.garagelog.app.data.db.MIGRATION_13_14
-import com.garagelog.app.data.db.MIGRATION_14_15
-import com.garagelog.app.data.db.MIGRATION_1_2
-import com.garagelog.app.data.db.MIGRATION_2_3
-import com.garagelog.app.data.db.MIGRATION_3_4
-import com.garagelog.app.data.db.MIGRATION_4_5
-import com.garagelog.app.data.db.MIGRATION_5_6
-import com.garagelog.app.data.db.MIGRATION_6_7
-import com.garagelog.app.data.db.MIGRATION_7_8
-import com.garagelog.app.data.db.MIGRATION_8_9
-import com.garagelog.app.data.db.MIGRATION_9_10
 import com.garagelog.app.data.onboarding.OnboardingStore
 import com.garagelog.app.data.photo.PhotoStore
+import com.garagelog.app.data.plus.BillingManager
+import com.garagelog.app.data.plus.PlusRepository
 import com.garagelog.app.data.report.ReportExporter
 import com.garagelog.app.data.report.VehicleReportBuilder
 import com.garagelog.app.data.repository.IssueRepository
 import com.garagelog.app.data.repository.LogRepository
 import com.garagelog.app.data.repository.NotificationPrefsRepository
 import com.garagelog.app.data.repository.PhotoRepository
-import com.garagelog.app.data.repository.RoomIssueRepository
-import com.garagelog.app.data.repository.RoomLogRepository
-import com.garagelog.app.data.repository.RoomNotificationPrefsRepository
-import com.garagelog.app.data.repository.RoomPhotoRepository
-import com.garagelog.app.data.repository.RoomScheduleRepository
-import com.garagelog.app.data.repository.RoomVehicleRepository
 import com.garagelog.app.data.repository.ScheduleRepository
 import com.garagelog.app.data.repository.VehicleRepository
 import com.garagelog.app.data.sync.DriveApiClient
+import com.garagelog.app.data.sync.FileSyncStore
 import com.garagelog.app.data.sync.SyncRepository
 import com.garagelog.app.data.sync.SyncStatusHolder
 import com.garagelog.app.data.sync.SyncWorker
 import com.garagelog.app.notifications.MileageReminderScheduler
 import com.garagelog.app.ui.UserMessages
 import com.garagelog.app.widget.GarageLogWidget
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.tasks.await
 import okhttp3.OkHttpClient
 
 /**
  * Hand-rolled composition root — no DI framework needed for a single-user local app.
- * Everything downstream depends on the repository interfaces, not on Room directly,
- * so a future sync-aware repository can be substituted here without touching UI code.
  */
 class ServiceLocator(context: Context) {
     private val appContext = context.applicationContext
@@ -71,17 +56,14 @@ class ServiceLocator(context: Context) {
         appContext,
         AppDatabase::class.java,
         AppDatabase.DATABASE_NAME,
-    ).addMigrations(
-        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15,
-    ).build()
+    ).addMigrations(*ALL_MIGRATIONS).build()
 
-    val vehicleRepository: VehicleRepository = RoomVehicleRepository(database.vehicleDao())
-    val logRepository: LogRepository = RoomLogRepository(database.logEntryDao())
-    val issueRepository: IssueRepository = RoomIssueRepository(database.issueDao())
-    val scheduleRepository: ScheduleRepository = RoomScheduleRepository(database.maintenanceScheduleDao())
-    val photoRepository: PhotoRepository = RoomPhotoRepository(database.photoDao())
-    val notificationPrefsRepository: NotificationPrefsRepository = RoomNotificationPrefsRepository(database.notificationPrefsDao())
+    val vehicleRepository = VehicleRepository(database.vehicleDao())
+    val logRepository = LogRepository(database.logEntryDao())
+    val issueRepository = IssueRepository(database.issueDao())
+    val scheduleRepository = ScheduleRepository(database.maintenanceScheduleDao())
+    val photoRepository = PhotoRepository(database.photoDao())
+    val notificationPrefsRepository = NotificationPrefsRepository(database.notificationPrefsDao())
 
     val photoStore = PhotoStore(appContext)
     // One OkHttp client for the whole app: each one owns a connection pool and threads, so the
@@ -105,7 +87,7 @@ class ServiceLocator(context: Context) {
         keyStore = aiKeyStore,
         viaGarage = { garageCloud.membership.value.garageId != null },
         garageId = { garageCloud.membership.value.garageId },
-        idToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token },
+        idToken = ::firebaseIdToken,
         httpClient = ManagedAgentsApi.withTimeouts(httpClient),
     )
     private val bobAgent = BobAgent(appContext, managedAgentsApi, aiRunHolder)
@@ -149,7 +131,7 @@ class ServiceLocator(context: Context) {
         localData = localGarageData,
     )
     private val driveApiClient = DriveApiClient(httpClient)
-    val fileSyncStore = com.garagelog.app.data.sync.FileSyncStore(appContext)
+    val fileSyncStore = FileSyncStore(appContext)
     val syncStatusHolder = SyncStatusHolder()
     val userMessages = UserMessages()
     private val garageSync = GarageSync(
@@ -169,15 +151,15 @@ class ServiceLocator(context: Context) {
     )
 
     /** Garage Log Plus as the server reports it (functions/plus.js), and buying it. */
-    private val plusScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
-    val plusRepository: com.garagelog.app.data.plus.PlusRepository by lazy {
-        com.garagelog.app.data.plus.PlusRepository(garageCloud.membership, plusScope)
+    private val plusScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val plusRepository by lazy {
+        PlusRepository(garageCloud.membership, plusScope)
     }
-    val billingManager: com.garagelog.app.data.plus.BillingManager by lazy {
-        com.garagelog.app.data.plus.BillingManager(
+    val billingManager by lazy {
+        BillingManager(
             context = appContext,
             membership = garageCloud.membership,
-            idToken = { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token },
+            idToken = ::firebaseIdToken,
             httpClient = httpClient,
             scope = plusScope,
         )
@@ -199,6 +181,9 @@ class ServiceLocator(context: Context) {
         garageSync = garageSync,
         fileSyncStore = fileSyncStore,
     )
+
+    private suspend fun firebaseIdToken(): String? =
+        FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
 
     fun enqueueDiagnosis(issueId: String, label: String) =
         AiWorker.enqueueDiagnosis(appContext, issueId, label)

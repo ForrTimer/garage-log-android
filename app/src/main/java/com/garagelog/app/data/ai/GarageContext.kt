@@ -2,14 +2,12 @@ package com.garagelog.app.data.ai
 
 import com.garagelog.app.data.entity.IssueEntity
 import com.garagelog.app.data.entity.IssueStatus
-import com.garagelog.app.data.entity.LogCategory
 import com.garagelog.app.data.entity.LogEntryEntity
 import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.util.computeDueInfo
 import com.garagelog.app.util.intervalText
 import com.garagelog.app.util.fillUpMpg
-import com.garagelog.app.util.formatMiles
 import com.garagelog.app.util.vehicleSpecLines
 
 /**
@@ -22,69 +20,35 @@ import com.garagelog.app.util.vehicleSpecLines
  */
 object GarageContext {
 
-    private const val MAX_SERVICE_ENTRIES = 25
-
-    fun vehicleProfile(
-        vehicle: VehicleEntity,
-        schedules: List<MaintenanceScheduleEntity>,
-        logs: List<LogEntryEntity>,
-        issues: List<IssueEntity>,
-    ): String = buildString {
+    /** The vehicle written into a request that has no saved records to point at (a schedule suggestion). */
+    fun vehicleProfile(vehicle: VehicleEntity): String = buildString {
         appendLine("## Vehicle")
         appendLine(identity(vehicle))
-        // includePersonal = false keeps the VIN out (see class doc); year/make/model are in identity.
-        vehicleSpecLines(vehicle, includePersonal = false)
-            .filterNot { (label, _) -> label in setOf("Year", "Make", "Model") }
-            .forEach { (label, value) -> appendLine("$label: $value") }
+        append(details(vehicle))
+    }.trim()
+
+    /** Specs, odometer, notes, severe-duty use and fuel economy, one per line. Never the VIN (see class doc). */
+    internal fun details(vehicle: VehicleEntity, logs: List<LogEntryEntity> = emptyList()): String = buildString {
+        vehicleSpecLines(vehicle, includePersonal = false).forEach { (label, value) -> appendLine("$label: $value") }
         vehicle.miles?.let { appendLine("Current odometer: $it miles (as of ${vehicle.milesDate.ifBlank { "unknown date" }})") }
         vehicle.role.blankToNull()?.let { appendLine("Role: $it") }
         vehicle.notes.blankToNull()?.let { appendLine("Owner notes: $it") }
-
         severeDutyConditions(vehicle).takeIf { it.isNotEmpty() }?.let {
             appendLine("Severe-duty use: ${it.joinToString(", ")} (owner-reported; OEM guidance is to halve service intervals)")
         }
-
         fuelEconomy(logs)?.let { appendLine(it) }
+    }
 
-        appendLine()
-        appendLine("## Maintenance schedule")
-        if (schedules.isEmpty()) {
-            appendLine("No maintenance schedule set up for this vehicle.")
+    internal fun scheduleLine(schedule: MaintenanceScheduleEntity, vehicle: VehicleEntity): String {
+        val due = computeDueInfo(schedule, vehicle.miles, vehicle.isSevereDuty)
+        val interval = intervalText(schedule, vehicle.isSevereDuty).ifEmpty { "no interval" }
+        val lastDone = if (schedule.lastDoneDate != null || schedule.lastDoneMileage != null) {
+            "last done ${schedule.lastDoneDate ?: "?"} at ${schedule.lastDoneMileage?.toString() ?: "?"} mi"
         } else {
-            schedules.forEach { schedule ->
-                val due = computeDueInfo(schedule, vehicle.miles, vehicle.isSevereDuty)
-                val interval = intervalText(schedule, vehicle.isSevereDuty).ifEmpty { "no interval" }
-                val lastDone = if (schedule.lastDoneDate != null || schedule.lastDoneMileage != null) {
-                    "last done ${schedule.lastDoneDate ?: "?"} at ${schedule.lastDoneMileage?.toString() ?: "?"} mi"
-                } else {
-                    "never recorded"
-                }
-                appendLine("- ${schedule.taskName} (every $interval) — $lastDone — ${due.status}: ${due.label}")
-            }
+            "never recorded"
         }
-
-        appendLine()
-        appendLine("## Service history (most recent first)")
-        val service = logs
-            .filter { it.category != LogCategory.Fuel.name && it.category != LogCategory.Mileage.name }
-            .sortedByDescending { it.date }
-            .take(MAX_SERVICE_ENTRIES)
-        if (service.isEmpty()) {
-            appendLine("No service history recorded.")
-        } else {
-            service.forEach { appendLine("- ${serviceLine(it)}") }
-            if (logs.size > service.size) appendLine("(older entries omitted)")
-        }
-
-        appendLine()
-        appendLine("## Open issues")
-        val open = issues.filter { it.status != IssueStatus.Resolved.name }
-        if (open.isEmpty()) {
-            appendLine("No open issues.")
-        } else {
-            open.forEach { appendLine("- ${issueLine(it)}") }
-        }
-    }.trim()
+        return "${schedule.taskName} (every $interval) — $lastDone — ${due.status}: ${due.label}"
+    }
 
     /** The issue under diagnosis, stated separately from the profile's open-issues list. */
     fun issueDetail(issue: IssueEntity): String = buildString {
