@@ -86,7 +86,10 @@ class BackupManager(
         val sample = SampleData.build()
         // Added back beside real vehicles, they go at the end of the list rather than the top.
         val after = vehicleRepository.getAll().filterNot { SampleData.isSample(it.id) }.maxOfOrNull { it.sortOrder + 1 } ?: 0
-        sample.vehicles.forEach { vehicleRepository.upsert(it.copy(sortOrder = it.sortOrder + after)) }
+        sample.vehicles.forEach {
+            val photo = photoStore.copyAsset(SampleData.photoAsset(it.id), photoId = it.id)
+            vehicleRepository.upsert(it.copy(sortOrder = it.sortOrder + after, photoPath = photo))
+        }
         sample.logs.forEach { logRepository.upsert(it) }
         sample.issues.forEach { issueRepository.upsert(it) }
         sample.schedules.forEach { scheduleRepository.upsert(it) }

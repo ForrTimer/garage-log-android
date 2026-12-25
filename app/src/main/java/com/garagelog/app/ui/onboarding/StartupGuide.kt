@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ShowChart
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Settings
 import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,12 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.data.onboarding.Tip
 import com.garagelog.app.ui.components.ConfirmDialog
@@ -62,44 +70,50 @@ private val introCards = listOf(
     IntroCard(
         Icons.Filled.DirectionsCar,
         "Welcome to Garage Log",
-        "Every vehicle's maintenance, fuel, repairs and problems in one place.\n\n" +
-            "Two sample vehicles are loaded so you can look around first. When you're ready, " +
-            "remove them from the banner on Home and add your own.",
+        "Keep every vehicle's maintenance, fuel, repairs, and issues in one place.\n\n" +
+            "We've added two sample vehicles so you can look around. When you're ready, " +
+            "remove them from Home and add your own.",
     ),
     IntroCard(
         Icons.Filled.Home,
-        "Home: each vehicle at a glance",
-        "Each card shows the mileage, what's due or overdue, open issues, and the last 12 months " +
-            "of spending.\n\nTap \"Update mileage\" after a drive, \"Add fueling\" at the pump, " +
-            "and any due item to jump straight to it.",
+        "Home: every vehicle at a glance",
+        "Each card shows a vehicle's mileage, open issues, recent costs, and what's due next.\n\n" +
+            "Tap \"Update mileage\" after a drive or \"Add fueling\" at the pump. " +
+            "Tap anything that's due to go straight to it.",
     ),
     IntroCard(
         Icons.AutoMirrored.Filled.MenuBook,
-        "Log: everything you do to it",
-        "Fill-ups, mileage readings, routine service, repairs and upgrades, with costs, parts and " +
-            "photos.\n\nLink a service to a maintenance item and its next due date resets itself. " +
-            "Full-tank fill-ups work out your mpg.",
+        "Log: a record of all your work",
+        "Log fill-ups, mileage, service, repairs, and upgrades, along with their costs, parts, and " +
+            "photos.\n\nLink a service to a maintenance item, and its next due date updates for you. " +
+            "Fill the tank each time, and the app works out your mpg.",
     ),
     IntroCard(
         Icons.Filled.Build,
-        "Maintenance: stay ahead of it",
-        "Open Maintenance from the menu at the top left. Give each job an interval in miles, " +
-            "months or both, and the app counts down to it.\n\nEach item has a how-to video button, " +
-            "and Settings can remind you to log your mileage.",
+        "Maintenance: know what's next",
+        "Open Maintenance from the menu at the top left. Set how often each job is due, by miles, " +
+            "months, or both, and the app counts down to it.\n\nNot sure how to do a job? Tap its " +
+            "video icon to find a how-to.",
     ),
     IntroCard(
         Icons.Filled.AutoAwesome,
-        "Issues, and $ASSISTANT_NAME",
-        "Note problems as they show up, and mark the safety-critical ones so they stand out.\n\n" +
-            "$ASSISTANT_NAME is the built-in assistant: he can diagnose an issue or answer questions " +
-            "using your records. Settings shows how to start.",
+        "Issues: get help from $ASSISTANT_NAME",
+        "Write down problems as they come up, and mark the safety-critical ones so they stand out.\n\n" +
+            "$ASSISTANT_NAME, your built-in assistant, can use your records to diagnose an issue or " +
+            "answer a question. To start using $ASSISTANT_NAME, set up a shared garage in Settings.",
     ),
     IntroCard(
         Icons.AutoMirrored.Filled.ShowChart,
-        "Trends, reports and backups",
-        "Trends charts running costs, mileage and mpg. Export a vehicle report as a PDF to " +
-            "hand to a buyer.\n\nIn Settings: back up to Google Drive or OneDrive, or share " +
-            "a garage with family. You can open this guide again there too.",
+        "Trends: see what it costs",
+        "Chart your costs, mileage, and mpg over time. Selling a vehicle? Export its history as a " +
+            "PDF for the buyer.",
+    ),
+    IntroCard(
+        Icons.Filled.Settings,
+        "Settings: make it yours",
+        "Sign in to back up your records and share a garage with family.\n\nYou can also set a " +
+            "mileage reminder, choose a light or dark theme, and turn vibration and sounds on or off. " +
+            "To see this guide again, look under Help and about.",
     ),
 )
 
@@ -114,6 +128,17 @@ fun IntroCards(onDone: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
     ) {
         BackHandler(onBack = onDone)
+        // A dialog has its own window, which doesn't pick up the app's status bar style.
+        val view = LocalView.current
+        val lightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = lightBackground
+                    isAppearanceLightNavigationBars = lightBackground
+                }
+            }
+        }
         val pagerState = rememberPagerState { introCards.size }
         val scope = rememberCoroutineScope()
         val last = pagerState.currentPage == introCards.lastIndex
@@ -145,7 +170,7 @@ private fun IntroPage(card: IntroCard) {
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(112.dp).background(garageColors.chrome),
+            modifier = Modifier.size(112.dp).background(garageColors.chrome, RoundedCornerShape(24.dp)),
         ) {
             Icon(card.icon, contentDescription = null, tint = garageColors.info, modifier = Modifier.size(56.dp))
         }
@@ -169,7 +194,7 @@ private fun PageDots(count: Int, current: Int) {
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
                     .size(width = if (index == current) 20.dp else 8.dp, height = 8.dp)
-                    .background(if (index == current) garageColors.info else garageColors.chromeEdge),
+                    .background(if (index == current) garageColors.info else garageColors.chromeEdge, CircleShape),
             )
         }
     }
@@ -183,7 +208,7 @@ fun Tip.text(): String = when (this) {
     Tip.Trends -> "Charts fill in as you log fill-ups and services. Pick a vehicle at the top for its own charts and the Export report button."
     Tip.Maintenance -> "\"Mark done today\" resets an item's countdown. Logging the service and linking it to the item does the same, and keeps the cost. The video icon finds a how-to for that job."
     Tip.Vehicles -> "Add, edit and reorder vehicles here. Deleting one removes its log, issues and schedule too."
-    Tip.AskBob -> "Ask about this vehicle: what's due, what a noise might be, what oil it takes. $ASSISTANT_NAME reads its records and answers with a short TL;DR first."
+    Tip.AskBob -> "Ask about this vehicle: what's due, what a noise might be, what oil it takes. $ASSISTANT_NAME reads its records and starts with a short summary."
     Tip.Diagnosis -> "$ASSISTANT_NAME reads the issue and the vehicle's history, then researches likely causes. More detail in the issue gives a better answer."
 }
 

@@ -27,6 +27,9 @@ object SampleData {
 
     fun isSample(id: String) = id.startsWith(PREFIX)
 
+    /** Where a sample vehicle's picture sits in the app's assets (sources: docs/sample-photos.md). */
+    fun photoAsset(vehicleId: String) = "samples/$vehicleId.jpg"
+
     data class Records(
         val vehicles: List<VehicleEntity>,
         val logs: List<LogEntryEntity>,
@@ -35,7 +38,7 @@ object SampleData {
     )
 
     private const val NOTE = "Sample vehicle with made-up records, here so you can look around. " +
-        "Remove it from the banner on Home or in Settings → Sample data."
+        "Remove it from the banner on Home or in Settings."
 
     fun build(today: LocalDate = LocalDate.now(), stamp: Long = System.currentTimeMillis()): Records {
         val truck = Plan(TRUCK_ID, milesNow = 68_420, milesPerDay = 33.0, mpg = 17.2, tankGallons = 23.0, pricePerGallon = 3.69)

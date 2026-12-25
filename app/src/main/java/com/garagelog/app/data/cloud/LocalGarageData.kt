@@ -37,6 +37,9 @@ class LocalGarageData(private val database: AppDatabase, private val photoStore:
             db.query("SELECT filePath FROM photos WHERE ownerId IN ($owners)").use { cursor ->
                 while (cursor.moveToNext()) photoFiles += cursor.getString(0)
             }
+            db.query("SELECT photoPath FROM vehicles WHERE id LIKE $sample AND photoPath IS NOT NULL").use { cursor ->
+                while (cursor.moveToNext()) photoFiles += cursor.getString(0)
+            }
             db.execSQL("DELETE FROM photos WHERE ownerId IN ($owners)")
             listOf("log_entries", "issues", "maintenance_schedules", "ai_diagnoses", "ai_chat_messages").forEach {
                 db.execSQL("DELETE FROM $it WHERE vehicleId LIKE $sample")

@@ -3,6 +3,7 @@ package com.garagelog.app.data.photo
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.io.IOException
 
 /**
  * Copies a picked photo into app-private storage so it survives even if the
@@ -26,6 +27,17 @@ class PhotoStore(private val context: Context) {
             }
             destFile.absolutePath
         } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Copies a picture shipped with the app, so it can be replaced or removed like the owner's own. */
+    fun copyAsset(asset: String, photoId: String): String? {
+        val destFile = fileForPhotoId(photoId)
+        return try {
+            context.assets.open(asset).use { input -> destFile.outputStream().use { output -> input.copyTo(output) } }
+            destFile.absolutePath
+        } catch (_: IOException) {
             null
         }
     }
