@@ -38,8 +38,8 @@ android {
         applicationId = "com.createak.garagelog"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         // The garage's Bob server (functions/index.js, build step 6), used while in a shared garage.
