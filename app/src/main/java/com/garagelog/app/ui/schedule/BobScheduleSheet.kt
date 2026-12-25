@@ -88,7 +88,7 @@ fun BobScheduleSheet(
 /** Shared by the Add vehicle form and the Maintenance screen's suggestion sheet. */
 @Composable
 fun BobScheduleButton(bob: BobViewModel, runKey: String, ready: Boolean, onRun: () -> Unit) {
-    val hasKey by bob.bobReady.collectAsStateWithLifecycle()
+    val bobReady by bob.bobReady.collectAsStateWithLifecycle()
     val runs by bob.runs.collectAsStateWithLifecycle()
     val run = runs[runKey]
     Column(modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) {
@@ -98,8 +98,8 @@ fun BobScheduleButton(bob: BobViewModel, runKey: String, ready: Boolean, onRun: 
                 Spacer(Modifier.width(10.dp))
                 Text(run.statusText, style = MaterialTheme.typography.bodyMedium)
             }
-            !hasKey -> Text(
-                "Add an API key in Settings → $ASSISTANT_NAME to have $ASSISTANT_NAME fill this in.",
+            !bobReady -> Text(
+                "$ASSISTANT_NAME can fill this in for you. See Settings to get started.",
                 style = MaterialTheme.typography.bodySmall,
                 color = garageColors.textMuted,
             )

@@ -9,12 +9,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import com.garagelog.app.ui.components.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +40,6 @@ import com.garagelog.app.ui.components.PillTone
 import com.garagelog.app.ui.components.SegmentedControl
 import com.garagelog.app.ui.theme.GarageDimens
 import com.garagelog.app.ui.theme.garageColors
-import com.garagelog.app.ui.theme.garageSwitchColors
 
 private const val ADMIN = "Admin"
 private const val STANDARD = "Standard"
@@ -192,7 +191,7 @@ private fun PermissionsCard(permissions: StandardPermissions, enabled: Boolean, 
 private fun PermissionRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, colors = garageSwitchColors())
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

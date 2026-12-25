@@ -1,10 +1,6 @@
 package com.garagelog.app.ui.ai
 
-import androidx.core.net.toUri
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
-import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -12,9 +8,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.garagelog.app.BuildConfig
 import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.ui.components.ActionLink
-
-/** Where reports of Bob's answers (and the privacy policy's contact link) go. */
-const val SUPPORT_EMAIL = "createakapp@gmail.com"
+import com.garagelog.app.ui.components.SUPPORT_EMAIL
+import com.garagelog.app.ui.components.openSupportEmail
 
 /** Longest answer quoted in a report; mail apps cope with this, and the start is what matters. */
 private const val MAX_QUOTED_CHARS = 4_000
@@ -45,15 +40,5 @@ internal fun reportEmailBody(answer: String, kind: String, version: String): Str
     if (answer.length > MAX_QUOTED_CHARS) appendLine(answer.take(MAX_QUOTED_CHARS) + "\n[…cut]") else appendLine(answer)
 }
 
-private fun openReportEmail(context: Context, answer: String, kind: String) {
-    val intent = Intent(Intent.ACTION_SENDTO, "mailto:".toUri()).apply {
-        putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
-        putExtra(Intent.EXTRA_SUBJECT, "Report a $ASSISTANT_NAME answer")
-        putExtra(Intent.EXTRA_TEXT, reportEmailBody(answer, kind, BuildConfig.VERSION_NAME))
-    }
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "No email app found. Write to $SUPPORT_EMAIL", Toast.LENGTH_LONG).show()
-    }
-}
+private fun openReportEmail(context: Context, answer: String, kind: String) =
+    openSupportEmail(context, "Report a $ASSISTANT_NAME answer", reportEmailBody(answer, kind, BuildConfig.VERSION_NAME))

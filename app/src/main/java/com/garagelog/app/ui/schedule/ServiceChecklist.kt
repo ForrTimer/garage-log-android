@@ -1,7 +1,6 @@
 package com.garagelog.app.ui.schedule
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +21,7 @@ import com.garagelog.app.data.entity.MaintenanceScheduleEntity
 import com.garagelog.app.ui.components.CheckboxRow
 import com.garagelog.app.ui.components.LabeledTextField
 import com.garagelog.app.ui.components.MileageField
+import com.garagelog.app.ui.components.tappable
 import com.garagelog.app.ui.theme.garageColors
 import com.garagelog.app.util.CommonServiceTemplate
 import java.util.UUID
@@ -97,13 +98,14 @@ fun ServiceChecklist(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !tracked) { update { it.copy(checked = !it.checked) } }
+                    .tappable(enabled = !tracked) { update { it.copy(checked = !it.checked) } }
                     .padding(vertical = 2.dp),
             ) {
                 Checkbox(
                     checked = draft.checked && !tracked,
                     enabled = !tracked,
-                    onCheckedChange = { checked -> update { it.copy(checked = checked) } },
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    onCheckedChange = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(draft.name, style = MaterialTheme.typography.bodyMedium)

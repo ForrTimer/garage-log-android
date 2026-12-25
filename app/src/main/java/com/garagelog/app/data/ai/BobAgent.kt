@@ -2,7 +2,6 @@ package com.garagelog.app.data.ai
 
 import android.content.Context
 import androidx.core.content.edit
-import com.garagelog.app.BuildConfig
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,27 +44,11 @@ class BobAgent(
     /** Thread key → session id. Local-only, like the AI tables: a lost mapping just starts fresh. */
     private val sessions = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /**
-     * Through the garage server the app sends placeholders, which the server swaps for the real
-     * agent, environment and this garage's own stores (functions/index.js). Only a debug build on
-     * its own key needs the real ids, from managed-agents/ids.env.
-     */
-    private val ids: BobIds
-        get() = if (api.usesOwnKey()) BobIds(AGENT_ID, ENVIRONMENT_ID, NOTES_STORE_ID, DEBUG_DATA_STORE_ID) else GARAGE_IDS
-
-    val isConfigured: Boolean
-        get() = with(ids) { listOf(agent, environment, notes, data).all { it.isNotBlank() } }
-
-    /** The records store the app mirrors into (GarageMirror). */
-    val dataStoreId: String get() = ids.data
-
     fun sessionFor(threadKey: String): String? = sessions.getString(threadKey, null)
 
     fun adoptSession(threadKey: String, sessionId: String) = sessions.edit { putString(threadKey, sessionId) }
 
     fun forget(threadKey: String) = sessions.edit { remove(threadKey) }
-
-    fun forgetAll() = sessions.edit { clear() }
 
     /**
      * Runs one turn in [threadKey]'s session, creating it if there isn't a usable one. [opening] is
@@ -83,9 +66,6 @@ class BobAgent(
         onCustomTool: (name: String, inputJson: String) -> String = { _, _ -> "Received." },
         model: BobModel? = null,
     ): BobTurn {
-        if (!isConfigured) {
-            throw ClaudeException(ClaudeErrorKind.Other, "$ASSISTANT_NAME isn't set up on this build. Run managed-agents/setup.sh, then rebuild.")
-        }
         val existing = threadKey?.let { sessionFor(it) }?.takeIf { usable(it) }
         if (existing != null) {
             try {
@@ -137,24 +117,24 @@ class BobAgent(
     private suspend fun createSession(title: String, model: BobModel?): String {
         val body = buildJsonObject {
             if (model == null) {
-                put("agent", ids.agent)
+                put("agent", AGENT)
             } else {
                 putJsonObject("agent") {
                     put("type", "agent_with_overrides")
-                    put("id", ids.agent)
+                    put("id", AGENT)
                     putJsonObject("model") {
                         put("id", model.id)
                         put("effort", model.effort)
                     }
                 }
             }
-            put("environment_id", ids.environment)
+            put("environment_id", ENVIRONMENT)
             put("title", title.take(200))
             put(
                 "resources",
                 buildJsonArray {
-                    add(memoryStore(ids.notes, "read_write"))
-                    add(memoryStore(ids.data, "read_only"))
+                    add(memoryStore(NOTES_STORE_ID, "read_write"))
+                    add(memoryStore(DATA_STORE_ID, "read_only"))
                 },
             )
             putJsonObject("budget") {
@@ -395,13 +375,14 @@ class BobAgent(
         /** $1 per session, in cents as the API wants it — Ethan's number. */
         private const val SESSION_BUDGET_CENTS = "100"
 
-        private val AGENT_ID = BuildConfig.BOB_AGENT_ID
-        private val ENVIRONMENT_ID = BuildConfig.BOB_ENVIRONMENT_ID
-        private val NOTES_STORE_ID = BuildConfig.BOB_NOTES_STORE_ID
-        private val DEBUG_DATA_STORE_ID = BuildConfig.BOB_DATA_STORE_ID
+        // Placeholders: the garage server swaps them for the real agent and environment, and this
+        // garage's own stores (functions/index.js).
+        private const val AGENT = "bob"
+        private const val ENVIRONMENT = "bob-environment"
+        private const val NOTES_STORE_ID = "garage-notes"
 
-        /** What the garage server expects instead of real ids (functions/index.js placeholders). */
-        private val GARAGE_IDS = BobIds(agent = "bob", environment = "bob-environment", notes = "garage-notes", data = "garage-data")
+        /** The records store the app mirrors into (GarageMirror). */
+        const val DATA_STORE_ID = "garage-data"
 
         /**
          * Plain chat: Haiku 5.5 at low effort, about 20x cheaper per token than the agent's
@@ -416,8 +397,6 @@ class BobAgent(
         const val RECOMMEND_VIDEO_TOOL = "recommend_video"
     }
 }
-
-private data class BobIds(val agent: String, val environment: String, val notes: String, val data: String)
 
 /** A model and effort level for one session, overriding the agent's. */
 data class BobModel(val id: String, val effort: String)

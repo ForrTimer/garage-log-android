@@ -70,11 +70,12 @@ fun GarageDrawer(
 
 @Composable
 private fun DrawerLink(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    val feedback = rememberTouchFeedback()
     NavigationDrawerItem(
         label = { Text(label, style = MaterialTheme.typography.bodyLarge) },
         icon = { Icon(icon, contentDescription = null) },
         selected = false,
-        onClick = onClick,
+        onClick = { feedback(Touch.Tap); onClick() },
         shape = MaterialTheme.shapes.small,
         colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),

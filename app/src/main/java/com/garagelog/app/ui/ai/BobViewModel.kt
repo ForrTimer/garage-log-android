@@ -1,7 +1,6 @@
 package com.garagelog.app.ui.ai
 
 import android.app.Activity
-import com.garagelog.app.BuildConfig
 import com.garagelog.app.data.plus.BillingStatus
 import com.garagelog.app.data.plus.PlusOffer
 import com.garagelog.app.data.plus.PlusState
@@ -29,7 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Bob: issue diagnoses, per-vehicle chats, schedule suggestions, and the API key he runs on. */
+/** Bob: issue diagnoses, per-vehicle chats and schedule suggestions. He runs on the shared garage's server. */
 class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     /**
@@ -37,11 +36,6 @@ class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
      * ViewModel, so an answer in flight survives the screen being closed or the app being left.
      */
     val runs: StateFlow<Map<String, AiRunState>> = locator.aiRunHolder.runs
-
-    /** A key saved on this phone. Only debug builds use one (ManagedAgentsApi.usesOwnKey). */
-    val hasApiKey: StateFlow<Boolean> = locator.aiKeyStore.hasKey
-        .map { it && BuildConfig.DEBUG }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, locator.aiKeyStore.hasKey.value && BuildConfig.DEBUG)
 
     /** Garage Log Plus for this phone's garage, as the server reports it. */
     val plus: StateFlow<PlusState> = locator.plusRepository.state
@@ -57,14 +51,13 @@ class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     fun buyPlus(activity: Activity, offer: PlusOffer) = locator.billingManager.buy(activity, offer)
 
-    /** In a shared garage, Bob runs on the garage's server and needs no key on this phone. */
     val inGarage: StateFlow<Boolean> = locator.garageCloud.membership
         .map { it.garageId != null }
         .stateIn(viewModelScope, SharingStarted.Eagerly, locator.garageCloud.membership.value.garageId != null)
 
-    /** Whether Bob can be asked anything from this phone: the garage server, or a key of its own. */
-    val bobReady: StateFlow<Boolean> = combine(hasApiKey, inGarage, plus) { key, garage, plus -> key || (garage && !plus.locked) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, hasApiKey.value || (inGarage.value && !plus.value.locked))
+    /** Whether Bob can be asked anything from this phone. */
+    val bobReady: StateFlow<Boolean> = combine(inGarage, plus) { garage, plus -> garage && !plus.locked }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, inGarage.value && !plus.value.locked)
 
     val diagnoses: StateFlow<Map<String, AiDiagnosisEntity>> =
         locator.aiRepository.observeDiagnoses()
@@ -137,18 +130,6 @@ class BobViewModel(private val locator: ServiceLocator) : ViewModel() {
     }
 
     fun decodeSources(sourcesJson: String): List<ClaudeSource> = locator.aiRepository.decodeSources(sourcesJson)
-
-    fun setApiKey(key: String) {
-        locator.aiKeyStore.setApiKey(key)
-        locator.userMessages.post("API key saved.")
-    }
-
-    fun clearApiKey() {
-        locator.aiKeyStore.clear()
-        locator.userMessages.post("API key removed.")
-    }
-
-    fun apiKeyHint(): String? = locator.aiKeyStore.keyHint()
 
     companion object {
         val Factory = viewModelFactory { initializer { BobViewModel(locator()) } }

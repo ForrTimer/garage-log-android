@@ -27,13 +27,13 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.garagelog.app.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,20 +92,20 @@ private val introCards = listOf(
         "Issues, and $ASSISTANT_NAME",
         "Note problems as they show up, and mark the safety-critical ones so they stand out.\n\n" +
             "$ASSISTANT_NAME is the built-in assistant: he can diagnose an issue or answer questions " +
-            "using your records. He needs an Anthropic API key, added in Settings.",
+            "using your records. Settings shows how to start.",
     ),
     IntroCard(
         Icons.AutoMirrored.Filled.ShowChart,
         "Trends, reports and backups",
         "Trends charts running costs, mileage and mpg. Export a vehicle report as a PDF to " +
-            "hand to a buyer.\n\nIn Settings: export a backup, sync through Google Drive, or share " +
+            "hand to a buyer.\n\nIn Settings: back up to Google Drive or OneDrive, or share " +
             "a garage with family. You can open this guide again there too.",
     ),
 )
 
 /**
  * The intro cards: a full-screen swipeable set shown once on a fresh install, and again from
- * Settings → Getting started. Skipping, finishing or Back all count as seen.
+ * Settings → Help and about. Skipping, finishing or Back all count as seen.
  */
 @Composable
 fun IntroCards(onDone: () -> Unit) {
@@ -228,7 +228,7 @@ fun SampleDataBanner(onRemove: () -> Unit, modifier: Modifier = Modifier) {
     if (confirm) {
         ConfirmDialog(
             title = "Remove sample data?",
-            message = "Deletes the two sample vehicles and everything logged on them. Your own vehicles aren't touched. You can add the samples back in Settings.",
+            message = "Deletes the two sample vehicles and everything logged on them. Your own vehicles aren't touched. You can add them back in Settings.",
             confirmLabel = "Remove",
             onConfirm = onRemove,
             onDismiss = { confirm = false },

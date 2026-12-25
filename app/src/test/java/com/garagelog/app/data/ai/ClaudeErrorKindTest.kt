@@ -1,6 +1,7 @@
 package com.garagelog.app.data.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,8 +38,11 @@ class ClaudeErrorKindTest {
     }
 
     @Test
-    fun `key messages say where to fix it`() {
-        assertTrue("Claude Console" in ClaudeException(ClaudeErrorKind.Auth, "x").userMessage)
-        assertTrue("credit" in ClaudeException(ClaudeErrorKind.Billing, "x").userMessage)
+    fun `server-side problems don't send the person looking for a key`() {
+        listOf(ClaudeErrorKind.Auth, ClaudeErrorKind.Billing, ClaudeErrorKind.Permission, ClaudeErrorKind.AgentNotFound).forEach { kind ->
+            val message = ClaudeException(kind, "invalid x-api-key").userMessage
+            assertTrue("on our side" in message)
+            assertFalse("key" in message)
+        }
     }
 }

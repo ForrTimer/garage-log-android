@@ -3,7 +3,6 @@ package com.garagelog.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,10 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -33,7 +32,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.garagelog.app.ui.components.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
@@ -55,11 +54,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -77,7 +78,9 @@ import com.garagelog.app.ui.ai.AiChatScreen
 import com.garagelog.app.ui.ai.AiDiagnosisScreen
 import com.garagelog.app.ui.ai.BobViewModel
 import com.garagelog.app.ui.components.GarageDrawer
+import com.garagelog.app.ui.components.Touch
 import com.garagelog.app.ui.components.VehiclePickerRow
+import com.garagelog.app.ui.components.rememberTouchFeedback
 import com.garagelog.app.ui.components.shareReport
 import com.garagelog.app.ui.dashboard.DashboardScreen
 import com.garagelog.app.ui.dashboard.VehicleReorderScreen
@@ -134,6 +137,32 @@ private fun AppTab.icon(): ImageVector = when (this) {
     AppTab.Trends -> Icons.AutoMirrored.Filled.ShowChart
 }
 
+/**
+ * The title row over a faint watermark of the screen's icon. The icon sits in the middle of the
+ * header, or just past the title when the title is long enough to run into it ("Maintenance").
+ */
+@Composable
+private fun HeaderBar(icon: ImageVector, title: @Composable () -> Unit) {
+    Layout(
+        modifier = Modifier.fillMaxWidth().height(64.dp),
+        content = {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+            Box(contentAlignment = Alignment.CenterStart) { title() }
+        },
+    ) { (iconMeasurable, titleMeasurable), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val titlePlaceable = titleMeasurable.measure(Constraints(maxWidth = width, minHeight = height, maxHeight = height))
+        val iconPlaceable = iconMeasurable.measure(Constraints.fixed(height, height))
+        val centred = (width - height) / 2
+        val pastTitle = titlePlaceable.width + 8.dp.roundToPx()
+        layout(width, height) {
+            iconPlaceable.place(maxOf(centred, pastTitle).coerceAtMost(maxOf(0, width - height)), 0)
+            titlePlaceable.place(0, 0)
+        }
+    }
+}
+
 @Composable
 fun GarageLogApp(shell: GarageLogViewModel) {
     val records: RecordsViewModel = viewModel(factory = RecordsViewModel.Factory)
@@ -142,21 +171,22 @@ fun GarageLogApp(shell: GarageLogViewModel) {
     val syncStatus by shell.syncStatus.collectAsStateWithLifecycle()
     val diagnoses by bob.diagnoses.collectAsStateWithLifecycle()
     val chatMessages by bob.chatMessages.collectAsStateWithLifecycle()
-    // "Has a key" for these screens means Bob can be asked: the garage server counts too.
-    val hasApiKey by bob.bobReady.collectAsStateWithLifecycle()
+    val bobReady by bob.bobReady.collectAsStateWithLifecycle()
     val access by shell.access.collectAsStateWithLifecycle()
     val onboarding by shell.onboarding.collectAsStateWithLifecycle()
+    val appPrefs by shell.appPrefs.collectAsStateWithLifecycle()
     var activeSheet by remember { mutableStateOf<Sheet>(Sheet.None) }
     var reorderMode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // Builds the vehicle's PDF, then opens the share sheet with it.
     val exportReport: (VehicleEntity) -> Unit = { v -> records.exportReport(v.id) { uri -> shareReport(context, uri, v.name) } }
 
-    // Navigating away (tapping another bottom-nav tab) bails out of reorder mode rather than
+    // Reordering sits on top of the Vehicles screen, so Done and Back return there. Navigating
+    // away (tapping another bottom-nav tab) bails out of reorder mode rather than
     // leaving it stuck active on a tab that has nothing to do with vehicle order — any drag not
     // yet confirmed via "Done" is simply discarded, same as dismissing any other in-progress edit.
-    LaunchedEffect(uiState.currentTab) {
-        if (uiState.currentTab != AppTab.Dashboard) reorderMode = false
+    LaunchedEffect(uiState.subScreen) {
+        if (uiState.subScreen !is SubScreen.ManageVehicles) reorderMode = false
     }
 
     LaunchedEffect(Unit) {
@@ -208,18 +238,14 @@ fun GarageLogApp(shell: GarageLogViewModel) {
     }
 
     val pagerState = rememberPagerState(initialPage = mainTabs.indexOf(uiState.currentTab).coerceAtLeast(0)) { mainTabs.size }
-    // Reorder mode replaces the pager entirely (same pattern as the schedule/cost-trend
-    // sub-screens below) rather than being one of its pages — but unlike those sub-screens,
-    // entering it does change uiState.currentTab (via resetToHome(), so "Done" lands back on
-    // Home). That's what makes this pair of effects dangerous here: pagerState.animateScrollToPage
-    // needs a mounted HorizontalPager to actually scroll against, and calling it while the pager
-    // isn't composed (because we're showing VehicleReorderScreen instead) left it in a corrupted
-    // state — settledPage would land on the wrong page once observed, which fed back into
-    // shell.selectTab with the WRONG tab, silently cancelling reorder mode via the "navigated
-    // away" effect above. Guarding both effects while reorderMode is true avoids ever touching
-    // pagerState while it has nothing real to scroll.
+    // A full screen replaces the pager entirely, and going back can change the tab beneath one
+    // (Settings opened from Log, then Issues tapped, then Back). animateScrollToPage needs a
+    // mounted pager: called without one it settles on the wrong page, which would then be fed
+    // back to shell.selectTab as if the person had swiped there. So both effects stand down while
+    // the pager isn't showing.
+    val pagerShown = uiState.subScreen == null
     LaunchedEffect(uiState.currentTab) {
-        if (reorderMode) return@LaunchedEffect
+        if (!pagerShown) return@LaunchedEffect
         val target = mainTabs.indexOf(uiState.currentTab)
         if (target >= 0 && pagerState.currentPage != target) pagerState.animateScrollToPage(target)
     }
@@ -228,18 +254,14 @@ fun GarageLogApp(shell: GarageLogViewModel) {
     // causing the pager to stall fighting itself.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collectLatest { page ->
-            if (reorderMode) return@collectLatest
+            if (uiState.subScreen != null) return@collectLatest
             mainTabs.getOrNull(page)?.let { tab -> if (tab != uiState.currentTab) shell.selectTab(tab) }
         }
     }
-    // The guard above means the pager can silently drift out of sync with currentTab for the
-    // whole time reorder mode is active (it was on "Settings" when we left it, currentTab is now
-    // "Dashboard") — the two effects above won't naturally re-fire to fix that on their own once
-    // reorder mode ends, since currentTab itself doesn't change again on exit. Explicitly resync
-    // (instantly, not animated — there's nothing on screen for an animation to be visible against
-    // until this frame anyway) the moment reorder mode closes.
-    LaunchedEffect(reorderMode) {
-        if (reorderMode) return@LaunchedEffect
+    // The tab may have changed while the pager was away, so line it up (instantly: there's nothing
+    // on screen yet to animate from) the moment it's back.
+    LaunchedEffect(pagerShown) {
+        if (!pagerShown) return@LaunchedEffect
         val target = mainTabs.indexOf(uiState.currentTab)
         if (target >= 0) pagerState.scrollToPage(target)
     }
@@ -253,16 +275,21 @@ fun GarageLogApp(shell: GarageLogViewModel) {
         // With no vehicles the FAB adds one, which a Standard member can't.
         (uiState.vehicles.isNotEmpty() || access.canAddVehicles)
 
+    // Settings keeps its scroll position while Members (or anything else) is open over it, and
+    // starts at the top when opened afresh.
+    val settingsOpen = uiState.nav.isOpen(SubScreen.Settings)
+    val settingsListState = remember(settingsOpen) { LazyListState() }
+
+    val feedback = rememberTouchFeedback()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
-    // Without this, the system back gesture leaves the app entirely from a sub-screen or an open
-    // drawer rather than backing out of it — the same thing the on-screen affordance does.
-    BackHandler(enabled = showingSubScreen || reorderMode || drawerState.isOpen) {
+    // Back goes to the screen before this one; only from Home does it leave the app.
+    BackHandler(enabled = uiState.nav.canGoBack || drawerState.isOpen) {
         when {
             drawerState.isOpen -> scope.launch { drawerState.close() }
             reorderMode -> reorderMode = false
-            else -> shell.closeSubScreen()
+            else -> shell.goBack()
         }
     }
 
@@ -305,42 +332,16 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 )
                 Surface(color = garageColors.chrome, modifier = Modifier.fillMaxWidth()) {
                     Column {
-                        // liveTab is derived from pagerState.currentPage, which reorder mode
-                        // deliberately leaves un-resynced until it closes (see the pager-guard
-                        // comment above) — so it can't be trusted for the header while reorder
-                        // mode is active, same as it isn't trusted for the schedule/cost-trend
-                        // sub-screens below.
-                        val headerTitle = when {
-                            reorderMode -> "Home"
-                            subScreen != null -> subScreen.label()
-                            else -> liveTab.label()
-                        }
-                        val headerIcon = when {
-                            reorderMode -> Icons.Filled.Home
-                            subScreen != null -> subScreen.icon()
-                            else -> liveTab.icon()
-                        }
-                        // A large, low-opacity watermark of the current tab's icon behind the
-                        // title — sized off the header's own width so it scales with the phone,
-                        // and clipped to the fixed-height box so it crops top/bottom instead of
-                        // pushing the header taller.
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(64.dp).clipToBounds()) {
-                            Icon(
-                                imageVector = headerIcon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                                modifier = Modifier.size(maxWidth * 0.9f).align(Alignment.Center),
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
-                            ) {
+                        val headerTitle = subScreen?.label() ?: liveTab.label()
+                        val headerIcon = subScreen?.icon() ?: liveTab.icon()
+                        HeaderBar(headerIcon) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
                                 // One slot that flips between "open the menu" and "back out of
                                 // here", so a sub-screen never offers a menu button where the
                                 // way back belongs.
                                 if (showingSubScreen || reorderMode) {
                                     IconButton(onClick = {
-                                        if (reorderMode) reorderMode = false else shell.closeSubScreen()
+                                        if (reorderMode) reorderMode = false else shell.goBack()
                                     }) {
                                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                                     }
@@ -353,6 +354,8 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                                     text = headerTitle,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -380,28 +383,28 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 NavigationBar(containerColor = garageColors.chrome) {
                     NavigationBarItem(
                         selected = uiState.currentTab == AppTab.Dashboard && !showingSubScreen,
-                        onClick = { shell.resetToHome() },
+                        onClick = { feedback(Touch.Tap); shell.resetToHome() },
                         icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                         label = { Text("Home") },
                         colors = itemColors,
                     )
                     NavigationBarItem(
                         selected = uiState.currentTab == AppTab.Log && !showingSubScreen,
-                        onClick = { shell.selectTab(AppTab.Log) },
+                        onClick = { feedback(Touch.Tap); shell.selectTab(AppTab.Log) },
                         icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null) },
                         label = { Text("Log") },
                         colors = itemColors,
                     )
                     NavigationBarItem(
                         selected = uiState.currentTab == AppTab.Issues && !showingSubScreen,
-                        onClick = { shell.selectTab(AppTab.Issues) },
+                        onClick = { feedback(Touch.Tap); shell.selectTab(AppTab.Issues) },
                         icon = { Icon(Icons.Filled.Warning, contentDescription = null) },
                         label = { Text("Issues") },
                         colors = itemColors,
                     )
                     NavigationBarItem(
                         selected = uiState.currentTab == AppTab.Trends && !showingSubScreen,
-                        onClick = { shell.selectTab(AppTab.Trends) },
+                        onClick = { feedback(Touch.Tap); shell.selectTab(AppTab.Trends) },
                         icon = { Icon(Icons.AutoMirrored.Filled.ShowChart, contentDescription = null) },
                         label = { Text("Trends") },
                         colors = itemColors,
@@ -416,6 +419,7 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     onClick = {
+                        feedback(Touch.Tap)
                         activeSheet = if (uiState.vehicles.isEmpty()) {
                             Sheet.VehicleForm(null)
                         } else {
@@ -464,6 +468,11 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 )
                 subScreen is SubScreen.Settings -> SettingsScreen(
                     uiState = uiState,
+                    listState = settingsListState,
+                    appPrefs = appPrefs,
+                    onSetTheme = shell::setTheme,
+                    onSetVibration = shell::setVibration,
+                    onSetSounds = shell::setSounds,
                     onOpenMembers = { shell.openMembers() },
                     onShowIntro = shell::showIntroAgain,
                     onResetTips = shell::resetTips,
@@ -475,24 +484,21 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                     vehicles = uiState.vehicles,
                     onAddVehicle = if (access.canAddVehicles) { { activeSheet = Sheet.VehicleForm(null) } } else null,
                     onEditVehicle = { activeSheet = Sheet.VehicleForm(it) },
-                    onReorderVehicles = {
-                        shell.resetToHome()
-                        reorderMode = true
-                    },
+                    onReorderVehicles = { reorderMode = true },
                 )
                 subScreen is SubScreen.Diagnosis -> {
                     val issue = uiState.issues.find { it.id == subScreen.issueId }
                     // The issue can vanish underneath this screen (deleted from another tab, or a
                     // sync merge), so fall back to closing rather than rendering a half-empty page.
                     if (issue == null) {
-                        LaunchedEffect(Unit) { shell.closeSubScreen() }
+                        LaunchedEffect(subScreen) { shell.goBack() }
                     } else {
                         AiDiagnosisScreen(
                             issue = issue,
                             vehicleName = uiState.vehicleName(issue.vehicleId),
                             diagnosis = diagnoses[issue.id],
                             runsFlow = bob.runs,
-                            hasApiKey = hasApiKey,
+                            bobReady = bobReady,
                             sourcesFor = bob::decodeSources,
                             onRun = { bob.runDiagnosis(issue) },
                             onStop = { bob.cancelDiagnosis(issue.id) },
@@ -504,7 +510,7 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 subScreen is SubScreen.Chat -> {
                     val vehicle = uiState.vehicles.find { it.id == subScreen.vehicleId }
                     if (vehicle == null) {
-                        LaunchedEffect(Unit) { shell.closeSubScreen() }
+                        LaunchedEffect(subScreen) { shell.goBack() }
                     } else {
                         val issueId = subScreen.issueId
                         val followedIssue = issueId?.let { id -> uiState.issues.find { it.id == id } }
@@ -513,7 +519,7 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                             messages = chatMessages.filter { it.vehicleId == vehicle.id && it.issueId == issueId },
                             runsFlow = bob.runs,
                             runKey = AiChatMessageEntity.threadKey(vehicle.id, issueId),
-                            hasApiKey = hasApiKey,
+                            bobReady = bobReady,
                             sourcesFor = bob::decodeSources,
                             onSend = {
                                 bob.sendChatMessage(vehicle.id, issueId, it, vehicle.name)
@@ -527,7 +533,7 @@ fun GarageLogApp(shell: GarageLogViewModel) {
                 }
                 subScreen is SubScreen.Schedule -> ScheduleScreen(
                     uiState = uiState,
-                    onBack = shell::closeSubScreen,
+                    onBack = shell::goBack,
                     onEdit = { activeSheet = Sheet.ScheduleForm(it) },
                     onAddNew = if (access.canEditSchedules) { { activeSheet = Sheet.ScheduleForm(null) } } else null,
                     onMarkDone = records::markScheduleDoneToday,

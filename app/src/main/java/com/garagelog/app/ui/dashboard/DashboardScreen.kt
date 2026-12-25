@@ -29,13 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.garagelog.app.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
+import com.garagelog.app.ui.components.Touch
+import com.garagelog.app.ui.components.rememberTouchFeedback
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,9 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.garagelog.app.data.ai.ASSISTANT_NAME
@@ -406,7 +406,7 @@ private fun UpdateMileageDialog(currentMiles: Int?, onConfirm: (Int) -> Unit, on
         title = { Text("Update mileage") },
         text = { MileageField("Current mileage", text, { text = it }) },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(touch = Touch.Save, onClick = {
                 text.trim().toIntOrNull()?.let(onConfirm)
                 onDismiss()
             }) { Text("Save") }
@@ -425,7 +425,7 @@ private fun UpdateMileageDialog(currentMiles: Int?, onConfirm: (Int) -> Unit, on
  */
 @Composable
 fun VehicleReorderScreen(vehicles: List<VehicleEntity>, onReorderVehicles: (List<String>) -> Unit, onDone: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
+    val feedback = rememberTouchFeedback()
     var liveOrderIds by remember(vehicles.map { it.id }) { mutableStateOf(vehicles.map { it.id }) }
     val listState = rememberLazyListState()
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -438,7 +438,7 @@ fun VehicleReorderScreen(vehicles: List<VehicleEntity>, onReorderVehicles: (List
             modifier = Modifier.fillMaxWidth().padding(horizontal = GarageDimens.screenHorizontal, vertical = 12.dp),
         ) {
             Text("Drag tiles to reorder", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Button(onClick = { onReorderVehicles(liveOrderIds); onDone() }) { Text("Done") }
+            Button(touch = Touch.Save, onClick = { onReorderVehicles(liveOrderIds); onDone() }) { Text("Done") }
         }
 
         LazyColumn(state = listState, modifier = Modifier.weight(1f), contentPadding = GarageDimens.listContentPadding) {
@@ -455,7 +455,7 @@ fun VehicleReorderScreen(vehicles: List<VehicleEntity>, onReorderVehicles: (List
                     ReorderTile(
                         vehicle = v,
                         onDragStart = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            feedback(Touch.Drag)
                             draggingId = v.id
                             dragOffset = 0f
                         },
@@ -474,7 +474,7 @@ fun VehicleReorderScreen(vehicles: List<VehicleEntity>, onReorderVehicles: (List
                                 if (from != -1 && to != -1 && from != to) {
                                     dragOffset += dragged.offset - target.offset
                                     liveOrderIds = liveOrderIds.toMutableList().apply { add(to, removeAt(from)) }
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    feedback(Touch.Drag)
                                 }
                             }
                         },

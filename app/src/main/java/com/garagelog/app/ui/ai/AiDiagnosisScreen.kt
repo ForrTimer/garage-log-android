@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,7 +48,7 @@ fun AiDiagnosisScreen(
      * collecting it in the caller would recompose the whole app tree dozens of times per answer.
      */
     runsFlow: StateFlow<Map<String, AiRunState>>,
-    hasApiKey: Boolean,
+    bobReady: Boolean,
     sourcesFor: (String) -> List<ClaudeSource>,
     onRun: () -> Unit,
     onStop: () -> Unit,
@@ -94,7 +94,7 @@ fun AiDiagnosisScreen(
             }
 
             when {
-                !hasApiKey -> GarageCard(modifier = Modifier.padding(vertical = 8.dp)) {
+                !bobReady -> GarageCard(modifier = Modifier.padding(vertical = 8.dp)) {
                     Text("$ASSISTANT_NAME isn't set up yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
                         "With Garage Log Plus, $ASSISTANT_NAME works through this issue using this vehicle's " +

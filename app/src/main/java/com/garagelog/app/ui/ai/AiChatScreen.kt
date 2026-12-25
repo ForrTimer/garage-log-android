@@ -16,7 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.garagelog.app.ui.components.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -50,7 +50,7 @@ fun AiChatScreen(
     /** Collected here, not by the caller — it changes on every streamed token. */
     runsFlow: StateFlow<Map<String, AiRunState>>,
     runKey: String,
-    hasApiKey: Boolean,
+    bobReady: Boolean,
     sourcesFor: (String) -> List<ClaudeSource>,
     onSend: (String) -> Unit,
     onStop: () -> Unit,
@@ -116,7 +116,7 @@ fun AiChatScreen(
             if (messages.isEmpty() && !stream.running) {
                 item {
                     EmptyState(
-                        if (hasApiKey) {
+                        if (bobReady) {
                             "Ask anything about $vehicleLabel — fluid specs, torque values, what a " +
                                 "noise might be, whether a service is worth doing. $ASSISTANT_NAME can see this " +
                                 "vehicle's full service history."
@@ -125,7 +125,7 @@ fun AiChatScreen(
                         },
                         icon = Icons.Filled.AutoAwesome,
                     )
-                    if (!hasApiKey) {
+                    if (!bobReady) {
                         Row(modifier = Modifier.padding(top = 8.dp)) {
                             ActionLink(text = "Set up $ASSISTANT_NAME", onClick = onOpenSettings)
                         }
@@ -173,7 +173,7 @@ fun AiChatScreen(
                 value = draft,
                 onValueChange = { draft = it },
                 placeholder = { Text("Ask about this vehicle…") },
-                enabled = hasApiKey,
+                enabled = bobReady,
                 maxLines = 5,
                 modifier = Modifier.weight(1f),
             )
@@ -182,7 +182,7 @@ fun AiChatScreen(
                     onSend(draft)
                     draft = ""
                 },
-                enabled = hasApiKey && draft.isNotBlank() && !stream.running,
+                enabled = bobReady && draft.isNotBlank() && !stream.running,
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")

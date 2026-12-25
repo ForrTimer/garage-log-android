@@ -10,8 +10,7 @@ import androidx.room.PrimaryKey
  * [sourcesJson] is a serialized list of {title,url}; storing it denormalized keeps this a single
  * table with no join for what is only ever read as one blob alongside its content.
  *
- * Not synced to Drive and not in the JSON backup (see [com.garagelog.app.data.ai.AiKeyStore] for
- * the same reasoning applied to the key): these are regenerable from the issue itself.
+ * Not synced to Drive and not in the backup file: these are regenerable from the issue itself.
  */
 @Entity(tableName = "ai_diagnoses")
 data class AiDiagnosisEntity(

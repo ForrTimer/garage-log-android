@@ -1,6 +1,5 @@
 package com.garagelog.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwitchColors
@@ -160,7 +159,7 @@ private val GarageLogTypography = Typography(
 
 @Composable
 fun GarageLogTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalGarageColors provides if (darkTheme) DarkExtras else LightExtras) {

@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.garagelog.app.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +44,7 @@ fun HowToDialog(
     bob: BobViewModel = viewModel(factory = BobViewModel.Factory),
 ) {
     val uriHandler = LocalUriHandler.current
-    val hasKey by bob.bobReady.collectAsStateWithLifecycle()
+    val bobReady by bob.bobReady.collectAsStateWithLifecycle()
     val runs by bob.runs.collectAsStateWithLifecycle()
     val run = runs[howToKey(vehicle.id, task)]
     var video by remember(vehicle.id, task) { mutableStateOf<HowToVideo?>(null) }
@@ -88,8 +88,8 @@ fun HowToDialog(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Text(run.statusText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
                         }
-                        !hasKey -> Text(
-                            "Add an API key in Settings → $ASSISTANT_NAME to have $ASSISTANT_NAME pick the best video.",
+                        !bobReady -> Text(
+                            "$ASSISTANT_NAME can pick the best video for you. See Settings to get started.",
                             style = MaterialTheme.typography.bodySmall,
                             color = garageColors.textMuted,
                             modifier = Modifier.padding(top = 12.dp),
@@ -108,7 +108,7 @@ fun HowToDialog(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             ) { Text("Ask $ASSISTANT_NAME for the best one") }
                             Text(
-                                "One web search on your Anthropic account, usually a few cents.",
+                                "Uses a little of $ASSISTANT_NAME's monthly allowance.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = garageColors.textMuted,
                             )

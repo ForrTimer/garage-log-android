@@ -7,11 +7,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -45,7 +44,7 @@ fun SharedGarageSection(
         val secondary = MaterialTheme.colorScheme.onSurfaceVariant
         if (membership.garageId == null) {
             Text(
-                "Keep your vehicles in a shared garage so other people can log fuel, service and issues on the ones you give them. If someone invited you, this is where you join.",
+                "Let family or friends log fuel, service and issues on the vehicles you choose. Been invited? Join here.",
                 color = secondary,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -54,15 +53,16 @@ fun SharedGarageSection(
             Text("$role · ${membership.email.orEmpty()}", color = secondary, style = MaterialTheme.typography.bodyMedium)
         }
 
-        lastSetup?.takeIf { it.uploaded }?.let { result ->
+        // Only worth showing when something didn't make it across.
+        lastSetup?.takeIf { it.uploaded && !it.matches }?.let { result ->
             val lines = result.local.keys.joinToString("\n") { kind ->
                 val local = result.local[kind] ?: 0
                 val cloud = result.cloud[kind] ?: 0
                 "${kind.replaceFirstChar { it.uppercase() }}: $local on this phone, $cloud in the garage"
             }
             Text(
-                lines,
-                color = if (result.matches) secondary else garageColors.alarmText,
+                "Some records didn't reach the garage. Tap Reconnect to try again.\n$lines",
+                color = garageColors.alarmText,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 6.dp),
             )
@@ -70,21 +70,16 @@ fun SharedGarageSection(
 
         if (membership.isAdmin) {
             Button(onClick = onOpenMembers, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Text("Members & permissions")
+                Text("Members and permissions")
             }
         }
-        OutlinedButton(
-            onClick = { activity?.let { garage.setUp(it) } },
-            enabled = !running,
-            modifier = Modifier.fillMaxWidth().padding(top = if (membership.isAdmin) 6.dp else 10.dp),
-        ) {
-            Text(
-                when {
-                    running -> "Working…"
-                    membership.garageId == null -> "Set up or join a shared garage"
-                    else -> "Reconnect"
-                },
-            )
+        val connect = { activity?.let { garage.setUp(it) }; Unit }
+        if (membership.garageId == null) {
+            Button(onClick = connect, enabled = !running, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Text(if (running) "Working…" else "Set up or join a shared garage")
+            }
+        } else {
+            TextButton(onClick = connect, enabled = !running) { Text(if (running) "Working…" else "Not syncing? Reconnect") }
         }
     }
 

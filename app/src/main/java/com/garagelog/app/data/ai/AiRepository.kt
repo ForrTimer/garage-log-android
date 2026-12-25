@@ -182,12 +182,6 @@ class AiRepository(
         bob.forget(AiChatMessageEntity.threadKey(vehicleId, null))
     }
 
-    suspend fun deleteAll() {
-        diagnosisDao.deleteAll()
-        chatDao.deleteAll()
-        bob.forgetAll()
-    }
-
     fun decodeSources(raw: String): List<ClaudeSource> =
         if (raw.isBlank()) emptyList()
         else runCatching { json.decodeFromString(sourceListSerializer, raw) }.getOrDefault(emptyList())

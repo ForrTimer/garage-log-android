@@ -81,17 +81,6 @@ class BackupManager(
         orphanedPhotos.forEach { photoStore.delete(it.filePath) }
     }
 
-    /** Settings → "Reset to sample data": everything on this phone goes, and the two sample vehicles come back. */
-    suspend fun resetToSample() {
-        val photos = database.withTransaction {
-            photoRepository.getAllForSync().also {
-                clearRecords()
-                addSamples()
-            }
-        }
-        photos.forEach { photoStore.delete(it.filePath) }
-    }
-
     /** Loads the sample vehicles (SampleData), dated from today. Their ids are fixed, so loading twice just refreshes them. */
     suspend fun addSamples() {
         val sample = SampleData.build()

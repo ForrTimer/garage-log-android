@@ -2,7 +2,6 @@ package com.garagelog.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -40,8 +38,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,8 +54,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -66,6 +62,7 @@ import com.garagelog.app.ui.theme.GarageCardShape
 import com.garagelog.app.ui.theme.GarageChipShape
 import com.garagelog.app.ui.theme.GaragePillShape
 import com.garagelog.app.ui.theme.garageColors
+import com.garagelog.app.ui.theme.garageSwitchColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -100,7 +97,7 @@ private fun SelectableChip(text: String, selected: Boolean, onClick: () -> Unit)
         color = if (selected) colors.primary else colors.surfaceVariant,
         contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
         border = BorderStroke(1.dp, if (selected) colors.primary else colors.outline),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.tappable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier.defaultMinSize(minHeight = 40.dp).padding(horizontal = 14.dp),
@@ -193,7 +190,7 @@ fun StatGrid(stats: List<Pair<String, String>>, onItemClick: ((Int) -> Unit)? = 
                             modifier = Modifier.weight(1f)
                                 .clip(GarageChipShape)
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = garageColors.pillTintAlpha))
-                                .clickable { onItemClick(index) }
+                                .tappable { onItemClick(index) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {
                             Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -281,14 +278,12 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
-            TextButton(onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            TextButton(touch = Touch.Delete, onClick = {
                 onConfirm()
                 onDismiss()
             }) { Text(confirmLabel, color = confirmColor) }
@@ -377,7 +372,7 @@ fun ActionLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         shape = GarageChipShape,
         color = tint.copy(alpha = garageColors.pillTintAlpha),
         contentColor = tint,
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.tappable(onClick = onClick),
     ) {
         Text(
             text = text,
@@ -414,7 +409,7 @@ fun SegmentedControl(
                 color = fillColor,
                 contentColor = textColor,
                 border = BorderStroke(1.dp, if (isSelected) fillColor else colors.outline),
-                modifier = Modifier.clickable { onSelect(option) },
+                modifier = Modifier.tappable { onSelect(option) },
             ) {
                 Box(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).padding(horizontal = 12.dp),
@@ -444,14 +439,34 @@ fun SearchField(query: String, onQueryChange: (String) -> Unit, placeholder: Str
     )
 }
 
+/** One on/off setting: the whole row is the switch, and reads as one to TalkBack. */
+@Composable
+fun SwitchRow(title: String, subtitle: String, checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -> Unit) {
+    val feedback = rememberTouchFeedback()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch) { feedback(if (it) Touch.On else Touch.Off); onCheckedChange(it) }
+            .padding(vertical = 8.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, colors = garageSwitchColors())
+    }
+}
+
 @Composable
 fun CheckboxRow(label: String, checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -> Unit) {
+    val feedback = rememberTouchFeedback()
     // The whole row is the touch target, label included, and reads as one checkbox to TalkBack.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .toggleable(value = checked, role = Role.Checkbox) { feedback(if (it) Touch.On else Touch.Off); onCheckedChange(it) }
             .padding(vertical = 2.dp),
     ) {
         Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize())

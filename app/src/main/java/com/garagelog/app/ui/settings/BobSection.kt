@@ -5,92 +5,46 @@ import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.garagelog.app.ui.components.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.garagelog.app.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.garagelog.app.BuildConfig
 import com.garagelog.app.data.ai.ASSISTANT_NAME
 import com.garagelog.app.data.plus.BillingManager
 import com.garagelog.app.data.plus.BillingStatus
 import com.garagelog.app.data.plus.PlusOffer
 import com.garagelog.app.data.plus.PlusState
 import com.garagelog.app.ui.ai.BobViewModel
-import com.garagelog.app.ui.components.ConfirmDialog
 import com.garagelog.app.ui.components.GarageCard
 import com.garagelog.app.ui.theme.garageColors
 import java.text.DateFormat
 import java.util.Date
 
-/**
- * Bob and Garage Log Plus. In the published app Bob runs only through a shared garage's server,
- * and once Plus is enforced only for Plus garages (design doc: Tier split). Debug builds can still
- * use a key saved on this phone, encrypted on this device only.
- */
+/** Bob and Garage Log Plus. Bob works only in a shared garage, and once Plus is enforced only in Plus garages. */
 @Composable
-fun ClaudeAiSection(modifier: Modifier = Modifier, bob: BobViewModel = viewModel(factory = BobViewModel.Factory)) {
-    val hasKey by bob.hasApiKey.collectAsStateWithLifecycle()
+fun BobSection(modifier: Modifier = Modifier, bob: BobViewModel = viewModel(factory = BobViewModel.Factory)) {
     val inGarage by bob.inGarage.collectAsStateWithLifecycle()
     val plus by bob.plus.collectAsStateWithLifecycle()
-    var confirmingRemove by remember { mutableStateOf(false) }
-    var addingOwnKey by remember { mutableStateOf(false) }
-
-    if (confirmingRemove) {
-        ConfirmDialog(
-            title = "Remove API key?",
-            message = if (inGarage) "$ASSISTANT_NAME goes back to running on the garage's server."
-            else "Diagnoses and chats already saved stay on this device, but you won't be able to run new ones until you add a key again.",
-            confirmLabel = "Remove",
-            onConfirm = { bob.clearApiKey() },
-            onDismiss = { confirmingRemove = false },
-        )
-    }
 
     GarageCard(modifier = modifier) {
-        Text(if (plus.enforced) "$ASSISTANT_NAME and Garage Log Plus" else ASSISTANT_NAME, style = MaterialTheme.typography.titleMedium)
-
+        Text(if (plus.enforced) "$ASSISTANT_NAME and Garage Log Plus" else "$ASSISTANT_NAME, your assistant", style = MaterialTheme.typography.titleMedium)
         when {
-            hasKey -> {
-                Body("Connected with your own key ${bob.apiKeyHint() ?: ""} (debug build). Diagnose issues from the Issues tab, or ask about a vehicle from its card on Home.")
-                OutlinedButton(onClick = { confirmingRemove = true }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                    Text("Remove key")
-                }
-            }
-            inGarage && !plus.enforced -> {
-                Body("Runs on your shared garage's server. No key is needed on this phone. Diagnose issues from the Issues tab, or ask about a vehicle from its card on Home.")
-                DebugKeyOption(bob, addingOwnKey) { addingOwnKey = true }
-            }
-            inGarage && plus.active -> {
-                PlusActive(plus, bob)
-                DebugKeyOption(bob, addingOwnKey) { addingOwnKey = true }
-            }
-            inGarage -> {
-                PlusOffer(bob)
-                DebugKeyOption(bob, addingOwnKey) { addingOwnKey = true }
-            }
-            BuildConfig.DEBUG -> KeyEntry(
-                bob,
-                intro = "Debug build: paste an Anthropic API key to use $ASSISTANT_NAME without a shared garage. " +
-                    "Calls are billed to that Anthropic account.",
+            !inGarage -> Body(
+                "$ASSISTANT_NAME can work out what's wrong, suggest a maintenance schedule and answer questions about your vehicles. " +
+                    "Set up a shared garage above to get started. It's free, even if it's just you.",
             )
-            else -> Body(
-                "$ASSISTANT_NAME, the maintenance assistant, works through a shared garage. Set one up above " +
-                    "(it's free), then start Garage Log Plus here.",
-            )
+            !plus.enforced -> Body("$ASSISTANT_NAME is ready. Tap the sparkle on an issue, or Ask $ASSISTANT_NAME on a vehicle's card.")
+            plus.active -> PlusActive(plus, bob)
+            else -> PlusOffer(bob)
         }
     }
 }
@@ -188,44 +142,4 @@ private fun OfferButton(offer: PlusOffer, enabled: Boolean, onClick: () -> Unit)
     } else {
         OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Start Plus · $label") }
     }
-}
-
-@Composable
-private fun DebugKeyOption(bob: BobViewModel, adding: Boolean, onAdd: () -> Unit) {
-    if (!BuildConfig.DEBUG) return
-    if (adding) {
-        KeyEntry(bob, intro = "Debug build: your own key is used instead of the garage's server, billed to your Anthropic account.")
-    } else {
-        TextButton(onClick = onAdd, modifier = Modifier.padding(top = 4.dp)) { Text("Use your own API key instead (debug)") }
-    }
-}
-
-@Composable
-private fun KeyEntry(bob: BobViewModel, intro: String) {
-    var draft by remember { mutableStateOf("") }
-    Body(intro, top = 8)
-    OutlinedTextField(
-        value = draft,
-        onValueChange = { draft = it },
-        label = { Text("API key") },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-    )
-    Button(
-        onClick = {
-            bob.setApiKey(draft)
-            draft = ""
-        },
-        enabled = draft.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-    ) {
-        Text("Save key")
-    }
-    Text(
-        "Stored encrypted on this device only — never in your backup file or Drive sync.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 8.dp),
-    )
 }

@@ -98,7 +98,7 @@ class FileSyncStore(context: Context) {
         } catch (e: SecurityException) {
             throw IllegalStateException(
                 "That storage app only lends the file for a moment, so Garage Log couldn't keep syncing to it. " +
-                    "Try a different app, or use Export below instead.",
+                    "Try a different app, or save a backup file instead.",
                 e,
             )
         }
@@ -106,10 +106,11 @@ class FileSyncStore(context: Context) {
         if (!SyncFileFormat.isUsable(existing)) {
             releaseQuietly(uri)
             throw IllegalStateException(
-                "That file isn't a Garage Log sync file (an export file is restored with Import instead). " +
+                "That file isn't a Garage Log sync file (a backup file is brought back with Restore instead). " +
                     "Pick a sync file, or create a new one.",
             )
         }
+        _file.value?.let { if (it.uri != uri) releaseQuietly(it.uri) }
         val info = SyncFileInfo(uri, displayName(uri) ?: "Garage Log sync file")
         prefs.edit { putString(KEY_URI, uri.toString()).putString(KEY_NAME, info.name) }
         _file.value = info

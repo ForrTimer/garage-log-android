@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
+import com.garagelog.app.ui.components.Button
+import com.garagelog.app.ui.components.Touch
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.garagelog.app.ui.components.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import com.garagelog.app.ui.components.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,7 +41,6 @@ import com.garagelog.app.ui.components.SegmentedControl
 import com.garagelog.app.ui.components.UserStamp
 import com.garagelog.app.ui.components.VehicleDropdown
 import com.garagelog.app.ui.theme.garageColors
-import com.garagelog.app.ui.theme.garageSwitchColors
 import com.garagelog.app.util.formatDate
 import com.garagelog.app.util.todayIso
 import java.util.UUID
@@ -184,7 +184,7 @@ fun LogFormSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(onClick = finish, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Finish job") }
+                Button(onClick = finish, touch = Touch.Save, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Finish job") }
             }
         }
 
@@ -279,7 +279,7 @@ fun LogFormSheet(
 @Composable
 private fun FuelSwitch(label: String, note: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
-        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = garageSwitchColors())
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
         Column(modifier = Modifier.padding(start = 10.dp)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

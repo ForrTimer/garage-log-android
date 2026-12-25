@@ -22,7 +22,7 @@ data class OnboardingState(
 /**
  * The startup guide's state: whether the intro cards are due, and which screens' tips have been
  * dismissed. Per phone, in plain prefs (it's not a record, so it neither syncs nor backs up).
- * Only a fresh install sees the guide on its own; Settings → Getting started reopens either part.
+ * Only a fresh install sees the guide on its own; Settings → Help and about reopens either part.
  */
 class OnboardingStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -11,6 +11,8 @@ import com.garagelog.app.data.entity.NotificationPrefsEntity
 import com.garagelog.app.data.entity.VehicleEntity
 import com.garagelog.app.data.onboarding.OnboardingState
 import com.garagelog.app.data.onboarding.Tip
+import com.garagelog.app.data.prefs.AppPrefs
+import com.garagelog.app.data.prefs.ThemeMode
 import com.garagelog.app.data.sync.SyncStatus
 import com.garagelog.app.di.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class AppTab { Dashboard, Log, Issues, Trends }
@@ -51,9 +54,11 @@ data class GarageLogUiState(
     val schedules: List<MaintenanceScheduleEntity> = emptyList(),
     val notificationPrefs: NotificationPrefsEntity = NotificationPrefsEntity(),
     val activeVehicleId: String? = null,
-    val currentTab: AppTab = AppTab.Dashboard,
-    val subScreen: SubScreen? = null,
+    val nav: NavHistory = NavHistory(),
 ) {
+    val currentTab: AppTab get() = nav.here.tab
+    val subScreen: SubScreen? get() = nav.here.subScreen
+
     fun vehicleName(id: String): String = vehicles.find { it.id == id }?.name ?: "Unknown"
     fun logsFor(vehicleId: String?): List<LogEntryEntity> = vehicleId?.let { id -> logs.filter { it.vehicleId == id } } ?: logs
     fun issuesFor(vehicleId: String?): List<IssueEntity> = vehicleId?.let { id -> issues.filter { it.vehicleId == id } } ?: issues
@@ -67,12 +72,6 @@ private data class RepoBundle(
     val notificationPrefs: NotificationPrefsEntity,
 )
 
-private data class UiFlags(
-    val activeVehicleId: String?,
-    val currentTab: AppTab,
-    val subScreen: SubScreen?,
-)
-
 /**
  * The app shell: where you are (tab, sub-screen, vehicle filter), the records every tab reads,
  * what this person may do in a shared garage, and sync status. Changing records is
@@ -80,9 +79,7 @@ private data class UiFlags(
  */
 class GarageLogViewModel(private val locator: ServiceLocator) : ViewModel() {
 
-    private val activeVehicleId = MutableStateFlow<String?>(null)
-    private val currentTab = MutableStateFlow(AppTab.Dashboard)
-    private val subScreen = MutableStateFlow<SubScreen?>(null)
+    private val nav = MutableStateFlow(NavHistory())
 
     /** Every ViewModel's confirmations and errors, shown as toasts by GarageLogApp. */
     val messages: SharedFlow<String> = locator.userMessages.messages
@@ -100,7 +97,16 @@ class GarageLogViewModel(private val locator: ServiceLocator) : ViewModel() {
     fun dismissIntro() = locator.onboarding.markIntroSeen()
     fun showIntroAgain() = locator.onboarding.showIntroAgain()
     fun dismissTip(tip: Tip) = locator.onboarding.markTipSeen(tip)
-    fun resetTips() = locator.onboarding.resetTips()
+    fun resetTips() {
+        locator.onboarding.resetTips()
+        locator.userMessages.post("Tips are back at the top of each screen.")
+    }
+
+    /** Theme, vibration and sounds, on this phone only. */
+    val appPrefs: StateFlow<AppPrefs> = locator.appPrefs.state
+    fun setTheme(mode: ThemeMode) = locator.appPrefs.setTheme(mode)
+    fun setVibration(on: Boolean) = locator.appPrefs.setVibration(on)
+    fun setSounds(on: Boolean) = locator.appPrefs.setSounds(on)
 
     val access: StateFlow<Access> = locator.garageCloud.membership.map { Access(it) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Access(locator.garageCloud.membership.value))
@@ -122,9 +128,7 @@ class GarageLogViewModel(private val locator: ServiceLocator) : ViewModel() {
         }
     }
 
-    private val uiFlags = combine(activeVehicleId, currentTab, subScreen) { a, b, c -> UiFlags(a, b, c) }
-
-    val uiState: StateFlow<GarageLogUiState> = combine(repoBundle, uiFlags) { bundle, flags ->
+    val uiState: StateFlow<GarageLogUiState> = combine(repoBundle, nav) { bundle, nav ->
         GarageLogUiState(
             vehicles = bundle.vehicles,
             logs = bundle.logs,
@@ -133,60 +137,53 @@ class GarageLogViewModel(private val locator: ServiceLocator) : ViewModel() {
             notificationPrefs = bundle.notificationPrefs,
             // A filter on a vehicle that's gone (deleted here, removed by a sync, a reset to demo
             // data) would show empty tabs; it falls back to "All" instead.
-            activeVehicleId = flags.activeVehicleId?.takeIf { id -> bundle.vehicles.any { it.id == id } },
-            currentTab = flags.currentTab,
-            subScreen = flags.subScreen,
+            activeVehicleId = nav.here.vehicleId?.takeIf { id -> bundle.vehicles.any { it.id == id } },
+            nav = nav,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GarageLogUiState())
 
     fun selectVehicle(id: String?) {
         // On a chat the chips pick whose chat it is; "All" has no chat of its own, so it leaves it.
-        val open = subScreen.value
+        val here = nav.value.here
+        val open = here.subScreen
         if (open is SubScreen.Chat) {
-            if (id != null && id != open.vehicleId) subScreen.value = SubScreen.Chat(id)
+            if (id != null && id != open.vehicleId) nav.update { it.replace(here.copy(subScreen = SubScreen.Chat(id))) }
             return
         }
-        activeVehicleId.value = id
+        nav.update { it.replace(here.copy(vehicleId = id)) }
     }
 
-    fun selectTab(tab: AppTab) {
-        currentTab.value = tab
-        subScreen.value = null
-    }
+    fun selectTab(tab: AppTab) = nav.update { it.go(it.here.copy(tab = tab, subScreen = null)) }
 
-    fun openSchedule(focusId: String? = null) { subScreen.value = SubScreen.Schedule(focusId) }
-    fun openSettings() { subScreen.value = SubScreen.Settings }
-    fun openManageVehicles() { subScreen.value = SubScreen.ManageVehicles }
-    fun openMembers() { subScreen.value = SubScreen.Members }
-    fun openDiagnosis(issueId: String) { subScreen.value = SubScreen.Diagnosis(issueId) }
-    fun openChat(vehicleId: String, issueId: String? = null) { subScreen.value = SubScreen.Chat(vehicleId, issueId) }
+    private fun open(screen: SubScreen) = nav.update { it.go(it.here.copy(subScreen = screen)) }
+
+    fun openSchedule(focusId: String? = null) = open(SubScreen.Schedule(focusId))
+    fun openSettings() = open(SubScreen.Settings)
+    fun openManageVehicles() = open(SubScreen.ManageVehicles)
+    fun openMembers() = open(SubScreen.Members)
+    fun openDiagnosis(issueId: String) = open(SubScreen.Diagnosis(issueId))
+    fun openChat(vehicleId: String, issueId: String? = null) = open(SubScreen.Chat(vehicleId, issueId))
 
     /** Where a tapped notification leads, held until the app is on screen with its records loaded. */
     private val _pendingOpen = MutableStateFlow<SubScreen?>(null)
     val pendingOpen: StateFlow<SubScreen?> = _pendingOpen
     fun openWhenReady(screen: SubScreen) { _pendingOpen.value = screen }
     fun openPending() {
-        subScreen.value = _pendingOpen.value ?: return
+        val screen = _pendingOpen.value ?: return
         _pendingOpen.value = null
+        // Back from a follow-up chat leads to the diagnosis it's about.
+        if (screen is SubScreen.Chat && screen.issueId != null) openDiagnosis(screen.issueId)
+        open(screen)
     }
 
-    /** Back out of the open sub-screen. A diagnosis follow-up backs out to that diagnosis, not Home. */
-    fun closeSubScreen() {
-        val open = subScreen.value
-        subScreen.value = if (open is SubScreen.Chat && open.issueId != null) SubScreen.Diagnosis(open.issueId) else null
-    }
+    /** Back to the screen before this one (see [NavHistory]). */
+    fun goBack() = nav.update { it.back() }
 
     /** Filters to [vehicleId] and switches to [tab] — e.g. tapping a dashboard stat. */
-    fun openVehicleTab(vehicleId: String, tab: AppTab) {
-        activeVehicleId.value = vehicleId
-        selectTab(tab)
-    }
+    fun openVehicleTab(vehicleId: String, tab: AppTab) = nav.update { it.go(Place(tab, vehicleId = vehicleId)) }
 
     /** Resets to the Home tab with no vehicle filter — cold start, app resume, and tapping Home. */
-    fun resetToHome() {
-        activeVehicleId.value = null
-        selectTab(AppTab.Dashboard)
-    }
+    fun resetToHome() { nav.value = NavHistory() }
 
     fun syncNow() = viewModelScope.launch { locator.requestSync() }
 

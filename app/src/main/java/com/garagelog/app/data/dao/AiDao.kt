@@ -23,9 +23,6 @@ interface AiDiagnosisDao {
 
     @Query("DELETE FROM ai_diagnoses WHERE vehicleId = :vehicleId")
     suspend fun deleteForVehicle(vehicleId: String)
-
-    @Query("DELETE FROM ai_diagnoses")
-    suspend fun deleteAll()
 }
 
 @Dao
@@ -45,7 +42,4 @@ interface AiChatDao {
 
     @Query("DELETE FROM ai_chat_messages WHERE vehicleId = :vehicleId")
     suspend fun deleteForVehicle(vehicleId: String)
-
-    @Query("DELETE FROM ai_chat_messages")
-    suspend fun deleteAll()
 }

@@ -161,7 +161,7 @@ class AuthManager(context: Context) {
         val response = try {
             credentialManager.getCredential(activity, request)
         } catch (e: NoCredentialException) {
-            throw IllegalStateException("No Google account on this phone. Add one in Android Settings, then try again.", e)
+            throw IllegalStateException("add a Google account to this phone first.", e)
         } catch (e: GetCredentialCancellationException) {
             throw IllegalStateException("Sign-in cancelled.", e)
         }

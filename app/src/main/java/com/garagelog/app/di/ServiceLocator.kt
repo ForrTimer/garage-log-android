@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.room.Room
 import androidx.work.WorkManager
-import com.garagelog.app.data.ai.AiKeyStore
 import com.garagelog.app.data.ai.AiRepository
 import com.garagelog.app.data.ai.AiRunHolder
 import com.garagelog.app.data.ai.AiWorker
@@ -23,6 +22,7 @@ import com.garagelog.app.data.onboarding.OnboardingStore
 import com.garagelog.app.data.photo.PhotoStore
 import com.garagelog.app.data.plus.BillingManager
 import com.garagelog.app.data.plus.PlusRepository
+import com.garagelog.app.data.prefs.AppPrefsStore
 import com.garagelog.app.data.report.ReportExporter
 import com.garagelog.app.data.report.VehicleReportBuilder
 import com.garagelog.app.data.repository.IssueRepository
@@ -82,11 +82,8 @@ class ServiceLocator(context: Context) {
         photoStore = photoStore,
     )
 
-    val aiKeyStore = AiKeyStore(appContext)
     val aiRunHolder = AiRunHolder()
     private val managedAgentsApi = ManagedAgentsApi(
-        keyStore = aiKeyStore,
-        viaGarage = { garageCloud.membership.value.garageId != null },
         garageId = { garageCloud.membership.value.garageId },
         idToken = ::firebaseIdToken,
         httpClient = ManagedAgentsApi.withTimeouts(httpClient),
@@ -96,7 +93,7 @@ class ServiceLocator(context: Context) {
         bob = bobAgent,
         mirror = GarageMirror(
             api = managedAgentsApi,
-            storeIdOf = { bobAgent.dataStoreId },
+            storeIdOf = { BobAgent.DATA_STORE_ID },
             vehicleRepository = vehicleRepository,
             logRepository = logRepository,
             issueRepository = issueRepository,
@@ -204,7 +201,13 @@ class ServiceLocator(context: Context) {
         runCatching { GarageLogWidget().updateAll(appContext) }
     }
 
+    init {
+        // Test builds could once keep an Anthropic key on the phone. Nothing reads it now, so it goes.
+        appContext.deleteSharedPreferences("garage_log_secrets")
+    }
+
     val onboarding = OnboardingStore(appContext)
+    val appPrefs = AppPrefsStore(appContext)
 
     /**
      * Runs on every launch but acts once: a fresh install (no vehicles, not in a shared garage)

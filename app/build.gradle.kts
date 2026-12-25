@@ -18,15 +18,6 @@ val localProperties = Properties().apply {
 }
 val googleWebClientId: String = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")
 
-// Bob's Managed Agent IDs, written by managed-agents/setup.sh into a gitignored ids.env. They're
-// account-specific rather than secret; a build without the file has blank IDs and Bob says he
-// isn't set up.
-val bobIds = Properties().apply {
-    val file = rootProject.file("managed-agents/ids.env")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
-fun bobId(key: String): String = bobIds.getProperty(key, "").trim()
-
 // The release signing key and its passwords, in a gitignored keystore.properties beside the
 // gitignored .jks (see RELEASE_SIGNING.md). Lose them and published installs can never be updated.
 // Without the file, release builds fall back to the debug key so they can still be built and tested.
@@ -51,10 +42,6 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
-        buildConfigField("String", "BOB_AGENT_ID", "\"${bobId("BOB_AGENT_ID")}\"")
-        buildConfigField("String", "BOB_ENVIRONMENT_ID", "\"${bobId("BOB_ENVIRONMENT_ID")}\"")
-        buildConfigField("String", "BOB_NOTES_STORE_ID", "\"${bobId("BOB_MEMORY_STORE_ID")}\"")
-        buildConfigField("String", "BOB_DATA_STORE_ID", "\"${bobId("BOB_DATA_STORE_ID")}\"")
         // The garage's Bob server (functions/index.js, build step 6), used while in a shared garage.
         buildConfigField("String", "BOB_PROXY_URL", "\"https://us-central1-garage-log-1d7b1.cloudfunctions.net/bob\"")
         // Garage Log Plus purchase check (functions/billing.js verifyPurchase).
@@ -82,12 +69,6 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Google sign-in needs this key's SHA-1 registered in Firebase too (RELEASE_SIGNING.md).
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
-            // The published app reaches Bob only through the garage server, which swaps in the real
-            // ids (functions/index.js), so release builds carry none of the account's ids.
-            buildConfigField("String", "BOB_AGENT_ID", "\"\"")
-            buildConfigField("String", "BOB_ENVIRONMENT_ID", "\"\"")
-            buildConfigField("String", "BOB_NOTES_STORE_ID", "\"\"")
-            buildConfigField("String", "BOB_DATA_STORE_ID", "\"\"")
         }
     }
 

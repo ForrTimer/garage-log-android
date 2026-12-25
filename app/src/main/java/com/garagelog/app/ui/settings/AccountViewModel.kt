@@ -184,21 +184,14 @@ class AccountViewModel(private val locator: ServiceLocator) : ViewModel() {
 
     fun exportBackup(output: OutputStream) = viewModelScope.launch {
         runCatching { locator.backupManager.exportToStream(output) }
-            .onSuccess { messages.post("Backup exported.") }
-            .onFailure { messages.post("Export failed: ${it.message}") }
+            .onSuccess { messages.post("Backup saved.") }
+            .onFailure { messages.post("Couldn't save the backup: ${it.message}") }
     }
 
     fun importBackup(input: InputStream) = viewModelScope.launch {
         val result = locator.backupManager.importFromStream(input)
-        messages.post(if (result.isSuccess) "Backup imported." else "Could not read that file: ${result.exceptionOrNull()?.message}")
+        messages.post(if (result.isSuccess) "Backup restored." else "Couldn't read that file: ${result.exceptionOrNull()?.message}")
         if (result.isSuccess) locator.requestSync()
-    }
-
-    fun resetToSample() = viewModelScope.launch {
-        locator.backupManager.resetToSample()
-        locator.aiRepository.deleteAll()
-        messages.post("Reset to sample data.")
-        locator.requestSync()
     }
 
     fun saveNotificationPrefs(context: Context, prefs: NotificationPrefsEntity) = viewModelScope.launch {

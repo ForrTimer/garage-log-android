@@ -57,7 +57,7 @@ class SharedGarageViewModel(private val locator: ServiceLocator) : ViewModel() {
                 when {
                     !result.uploaded -> "Connected to your shared garage."
                     result.matches -> "Shared garage ready: everything uploaded."
-                    else -> "Uploaded, but the cloud's counts don't match this phone's. Details in Settings."
+                    else -> "Shared garage ready, but some records didn't reach it. See Settings."
                 },
             )
         } catch (e: CancellationException) {

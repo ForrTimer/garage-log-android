@@ -22,15 +22,16 @@ Drive.
 
 ## What's built (branch `feature/more-sign-in-and-backup`)
 
-**Settings → Account** now has two halves.
+**Settings → Account** and **Settings → Backup and sync** are separate cards.
 
-- **Account**: Sign in with Google (as before, it also turns on Drive backup), or **Use email and
-  password**: create an account (name, email, password), sign in, or Forgot password. New email
+- **Account**: Sign in with Google (as before, it also turns on Drive backup), or **Sign in with
+  email**: create an account (name, email, password), sign in, or Forgot password. New email
   accounts get a "confirm your email" link. A Google account can **add a password**, and an email
   account gets Google added when it connects Google Drive.
-- **Backup & sync**: Google Drive (connect or disconnect without signing out), and **Sync file**:
-  *New file* creates `garage-log-sync.json` wherever you choose; *Use existing* picks the same file
-  on another phone.
+- **Backup and sync**: a button each for Google Drive (signs in; disconnects without signing out),
+  OneDrive and **Another place**. The last two use the phone's file picker: *Start a new backup*
+  creates `garage-log-sync.json` wherever you choose; *Choose an existing backup* picks the same
+  file on another phone.
 
 **One person, one account.** While someone is signed in, any new sign-in method is *linked* to their
 Firebase account, never signed in on its own, so the shared garage always sees one user:
@@ -123,11 +124,11 @@ firebase deploy --only firestore:rules --project garage-log-1d7b1
 1. Install the debug build. Settings → **Use email and password** → **New here? Create an account**,
    using an email you can open. Check the confirm email arrives (look in spam too), tap the link,
    then tap **I've confirmed it** in the app.
-2. Tap **Connect Google Drive** and pick a Google account. The Account part should now say
+2. Under Backup and sync, tap **Google Drive** and pick a Google account. The Account part should now say
    "Signs in with email & password and Google".
 3. Sign out, then sign in with **Sign in with Google** using that same Google account. It should
    show the same account (same name, both sign-in methods), not a new one.
-4. Under Sync file, tap **New file**, choose OneDrive (or *Drive*, or the phone's Downloads), save.
+4. Under Backup and sync, tap **OneDrive** (or **Another place**), then **Start a new backup**, and save.
    Add a log entry, tap **Sync now**, and check the file's date changed in that app.
 5. Shared garage: with the email account, set up or join a garage. It should work after the email is
    confirmed, and ask you to confirm first if it isn't.

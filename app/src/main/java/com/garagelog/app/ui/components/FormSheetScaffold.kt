@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -114,7 +112,7 @@ fun FormSheetScaffold(
                     Spacer(Modifier.width(GarageDimens.sheetButtonSpacing))
                 }
                 if (lockedReason == null) {
-                    Button(onClick = onSave, enabled = saveEnabled, modifier = Modifier.weight(1f)) { Text("Save") }
+                    Button(onClick = onSave, touch = Touch.Save, enabled = saveEnabled, modifier = Modifier.weight(1f)) { Text("Save") }
                 }
             }
         }
