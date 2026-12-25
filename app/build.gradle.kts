@@ -43,7 +43,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.garagelog.app"
+        // com.garagelog.app was already taken on Play. Can never change once published.
+        applicationId = "com.createak.garagelog"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -105,6 +106,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+// Debug builds keep the app's original id, so they still update the copies installed before the
+// Play release, and can sit beside the Play version (a different signing key can't replace it).
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { it.applicationId.set("com.garagelog.app") }
 }
 
 kotlin {

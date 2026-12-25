@@ -26,8 +26,8 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { GoogleAuth } = require("google-auth-library");
 
-const PACKAGE_NAME = defineString("PLAY_PACKAGE_NAME", { default: "com.garagelog.app" });
-const packageName = () => PACKAGE_NAME.value() || "com.garagelog.app";
+const PACKAGE_NAME = defineString("PLAY_PACKAGE_NAME", { default: "com.createak.garagelog" });
+const packageName = () => PACKAGE_NAME.value() || "com.createak.garagelog";
 const PLUS_PRODUCT_ID = "plus";
 const PLAY_API = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications";
 

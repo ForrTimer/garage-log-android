@@ -31,5 +31,10 @@ the repo is public.
 5. Google sign-in only works for keys it knows. Every sign-in (Drive sync and the shared garage)
    goes through the Google Cloud project 279484013983: Firebase accepts that project's web client, and
    a package + SHA-1 can belong to only one project. So register the release SHA-1 there, not in
-   Firebase: Google Auth Platform → Clients → Create client → Android, package `com.garagelog.app`.
-   Done for the current key on 2026-12-04 (client "Garage Log release").
+   Firebase: Google Auth Platform → Clients → Create client → Android, package `com.createak.garagelog`.
+   Done for the current key on 2026-12-24. Play signs what it delivers with its own key, so that
+   key's SHA-1 (Play Console, app signing page) needs a client too.
+
+The Play app's id is `com.createak.garagelog`: `com.garagelog.app` was already taken on Play. Debug
+builds keep `com.garagelog.app`, which has its own clients, so they update older installs and can sit
+beside the Play version. `app/google-services.json` must list both ids.
